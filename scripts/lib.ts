@@ -146,7 +146,7 @@ export function resolveProfile(
 	return "legacy";
 }
 
-const DEFAULT_AGENT_HOOKS = false;
+const DEFAULT_AGENT_HOOKS = true;
 
 /**
  * Resolve Agent hooks state.

@@ -1,3 +1,4 @@
+import { loadPins } from "../pins";
 import { bashGateHostsOf, localHostsOf } from "./local-hosts";
 import type { PackId } from "./types";
 
@@ -17,7 +18,7 @@ export function composeAgentHooksSettings(
 		hooks: {
 			PostToolUse: [
 				{
-					matcher: "Edit|Write",
+					matcher: "Edit|MultiEdit|Write",
 					hooks: [
 						{
 							type: "command",
@@ -47,6 +48,31 @@ export function composeAgentHooksSettings(
 	return `${JSON.stringify(settings, null, "\t")}\n`;
 }
 
+/**
+ * Cursor project hooks (`.cursor/hooks.json`) that call the composed
+ * `tools/quality/agent-hooks.sh` for `afterFileEdit` and `stop`.
+ */
+export function composeCursorHooksSettings(
+	_hosts: readonly PackId[] = [],
+): string {
+	const config = {
+		version: 1,
+		hooks: {
+			afterFileEdit: [
+				{
+					command: "./tools/quality/agent-hooks.sh post-edit",
+				},
+			],
+			stop: [
+				{
+					command: "./tools/quality/agent-hooks.sh stop",
+				},
+			],
+		},
+	};
+	return `${JSON.stringify(config, null, "\t")}\n`;
+}
+
 /** Top-level gate fast command for the selection (never a Host-namespaced gate). */
 function agentHooksGateFastCmd(hosts: readonly PackId[]): string {
 	if (bashGateHostsOf(hosts).length > 0) {
@@ -63,31 +89,44 @@ function agentHooksGateFastCmd(hosts: readonly PackId[]): string {
  * changed file (routed by extension per selected Host); `stop` runs top-level
  * gate fast and exits 2 on failure so Claude is blocked with the output.
  */
-export function composeAgentHooksSh(hosts: readonly PackId[]): string {
-	const local = localHostsOf(hosts);
+export function composeAgentHooksSh(packs: readonly PackId[]): string {
+	const local = localHostsOf(packs);
 	if (local.length === 0) {
 		throw new Error("composeAgentHooksSh: no local Host Packs selected");
 	}
 	const gateCmd = agentHooksGateFastCmd(local);
 	const hasJsTs = local.includes("js-ts");
-	const hasPython = local.includes("python");
+	const hasPythonHost = local.includes("python");
+	const hasPythonFragment = !hasPythonHost && packs.includes("python");
 	const hasDart = local.includes("dart");
 	const hasKotlin = local.includes("kotlin-android");
+	const ruffPin =
+		hasPythonHost || hasPythonFragment ? loadPins().python.ruff : null;
 
+	const needsPostEditCheck = hasJsTs || hasPythonHost || hasPythonFragment;
 	const postEditBranches: string[] = [];
 	if (hasJsTs) {
 		postEditBranches.push(
 			"\t.js|.cjs|.mjs|.jsx|.ts|.cts|.mts|.tsx|.json|.jsonc)",
 			'\t\trel="${file_path#"${ROOT}"/}"',
-			'\t\tpnpm exec biome check --write --no-errors-on-unmatched "${rel}"',
+			'\t\trun_post_edit_check pnpm exec biome check --write --no-errors-on-unmatched "${rel}"',
 			"\t\t;;",
 		);
 	}
-	if (hasPython) {
+	if (hasPythonHost && ruffPin) {
 		postEditBranches.push(
-			"\t.py)",
+			"\t.py|.pyi)",
 			'\t\trel="${file_path#"${ROOT}"/}"',
-			'\t\t"./tools/quality/python/run-format.sh" --fix "${rel}"',
+			'\t\trun_post_edit_check "./tools/quality/python/run-format.sh" --fix "${rel}"',
+			`\t\trun_post_edit_check uvx ruff@${ruffPin} check --fix -- "\${rel}"`,
+			"\t\t;;",
+		);
+	} else if (hasPythonFragment && ruffPin) {
+		postEditBranches.push(
+			"\t.py|.pyi)",
+			'\t\trel="${file_path#"${ROOT}"/}"',
+			`\t\trun_post_edit_check uvx ruff@${ruffPin} format -- "\${rel}"`,
+			`\t\trun_post_edit_check uvx ruff@${ruffPin} check --fix -- "\${rel}"`,
 			"\t\t;;",
 		);
 	}
@@ -108,11 +147,28 @@ export function composeAgentHooksSh(hosts: readonly PackId[]): string {
 		);
 	}
 
+	const postEditCheckFn = needsPostEditCheck
+		? [
+				"run_post_edit_check() {",
+				"\tlocal out status",
+				"\tset +e",
+				'\tout=$("$@" 2>&1)',
+				"\tstatus=$?",
+				"\tset -e",
+				'\tif [[ "${status}" -ne 0 ]]; then',
+				"\t\tprintf '%s\\n' \"${out}\" >&2",
+				"\t\texit 2",
+				"\tfi",
+				"}",
+				"",
+			]
+		: [];
+
 	const lines = [
 		"#!/usr/bin/env bash",
-		"# quality-kit agent hooks — Claude Code PostToolUse / Stop helper.",
+		"# quality-kit agent hooks — Claude Code & Cursor post-edit / stop helper.",
 		"# Usage: ./tools/quality/agent-hooks.sh post-edit|stop",
-		"# Reads Claude Code hook JSON on stdin. Keep thin: Host gates own step logic.",
+		"# Reads Claude Code or Cursor hook JSON on stdin. Keep thin: Host gates own step logic.",
 		"set -euo pipefail",
 		"",
 		'ROOT="${CLAUDE_PROJECT_DIR:-}"',
@@ -130,27 +186,39 @@ export function composeAgentHooksSh(hosts: readonly PackId[]): string {
 		"		;;",
 		"esac",
 		"",
-		"# Parse Claude Code hook JSON without jq (not assumed on Target PATH).",
+		"# Parse Claude Code or Cursor hook JSON without jq (not assumed on Target PATH).",
 		"hook_json=$(cat)",
+		'if [[ -z "${hook_json//[[:space:]]/}" ]]; then',
+		'	hook_json="{}"',
+		"fi",
 		"parse_hook() {",
-		'	local key="$1"',
 		"	if command -v python3 >/dev/null 2>&1; then",
 		"		printf '%s' \"${hook_json}\" | python3 -c '",
 		"import json, sys",
-		"d = json.load(sys.stdin)",
-		'cur = d',
-		"for p in sys.argv[1].split(\".\"):",
-		"    cur = cur.get(p) if isinstance(cur, dict) else None",
-		'print("" if cur is None else cur)',
-		"' \"${key}\"",
+		"raw = sys.stdin.read().strip()",
+		"d = json.loads(raw) if raw else {}",
+		"for key in sys.argv[1:]:",
+		"    cur = d",
+		'    for p in key.split("."):',
+		"        cur = cur.get(p) if isinstance(cur, dict) else None",
+		'    if cur is not None and cur != "":',
+		"        print(cur)",
+		"        break",
+		'\' "$@"',
 		"	elif command -v node >/dev/null 2>&1; then",
 		"		printf '%s' \"${hook_json}\" | node -e '",
 		'const fs = require("fs");',
-		"const d = JSON.parse(fs.readFileSync(0, \"utf8\"));",
-		"let cur = d;",
-		"for (const p of process.argv[1].split(\".\")) cur = cur == null ? undefined : cur[p];",
-		'process.stdout.write(cur == null || cur === undefined ? "" : String(cur));',
-		"' \"${key}\"",
+		'const raw = fs.readFileSync(0, "utf8").trim();',
+		"const d = raw ? JSON.parse(raw) : {};",
+		"for (const key of process.argv.slice(1)) {",
+		"  let cur = d;",
+		'  for (const p of key.split(".")) cur = cur == null ? undefined : cur[p];',
+		'  if (cur !== null && cur !== undefined && cur !== "") {',
+		"    process.stdout.write(String(cur));",
+		"    break;",
+		"  }",
+		"}",
+		'\' "$@"',
 		"	else",
 		'		echo "agent-hooks: need python3 or node to parse hook JSON" >&2',
 		"		exit 2",
@@ -160,6 +228,14 @@ export function composeAgentHooksSh(hosts: readonly PackId[]): string {
 		'if [[ "${mode}" == "stop" ]]; then',
 		'	active="$(parse_hook stop_hook_active || true)"',
 		'	if [[ "${active,,}" == "true" ]]; then',
+		"		exit 0",
+		"	fi",
+		'	loop_count="$(parse_hook loop_count || true)"',
+		'	if [[ "${loop_count}" =~ ^[0-9]+$ ]] && ((loop_count > 0)); then',
+		"		exit 0",
+		"	fi",
+		'	stop_status="$(parse_hook status || true)"',
+		'	if [[ "${stop_status}" == "aborted" || "${stop_status}" == "error" ]]; then',
 		"		exit 0",
 		"	fi",
 		"	set +e",
@@ -175,7 +251,8 @@ export function composeAgentHooksSh(hosts: readonly PackId[]): string {
 		"fi",
 		"",
 		"# post-edit: format/lint the single edited file only.",
-		'file_path="$(parse_hook tool_input.file_path || true)"',
+		...postEditCheckFn,
+		'file_path="$(parse_hook tool_input.file_path file_path || true)"',
 		'if [[ -z "${file_path}" ]]; then',
 		"	exit 0",
 		"fi",

@@ -48,7 +48,7 @@ Each Host Pack's bash gate helpers live under `tools/quality/<pack>/` so multipl
 _Avoid_: pack scripts dir, quality subfolder
 
 **Agent hooks**:
-Opt-in owned Placements (apply `--agent-hooks`) that wire an agent tool to enforce the Definition of Done: today Claude Code project settings (`.claude/settings.json`) plus `tools/quality/agent-hooks.sh`. Post-edit checks the changed file only; Stop runs the top-level `gate fast` and blocks on failure.
+Default-on owned Placements (opt out via `--no-agent-hooks`, persisted in the Lock file) that wire coding-agent harnesses to enforce the Definition of Done: Claude Code project settings (`.claude/settings.json`), Cursor hooks (`.cursor/hooks.json`), and `tools/quality/agent-hooks.sh`. Post-edit formats and lint-checks only the changed file (including Python Fragment `.py`/`.pyi` files) and surfaces unfixable diagnostics immediately; Stop runs the top-level `gate fast` and blocks on failure.
 _Avoid_: AI hooks, IDE hooks (git hooks stay lefthook/husky)
 
 **Lock file**:

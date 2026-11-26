@@ -314,15 +314,27 @@ test("resolveProfile: precedence is --profile > lock.profile > legacy default", 
 	assert.equal(resolveTarget(["--profile", "greenfield"]), process.cwd());
 });
 
-test("resolveAgentHooks: precedence is explicit flag > lock.agentHooks > legacy files fallback > false", () => {
+test("resolveAgentHooks: precedence is explicit flag > lock.agentHooks > legacy files fallback > true", () => {
 	const target = tempTarget();
 
-	// No lock, no flag -> default fallback false.
-	assert.equal(resolveAgentHooks(target, []), false);
+	// No lock, no flag -> default fallback true.
+	assert.equal(resolveAgentHooks(target, []), true);
 
 	// Explicit flags without lock.
 	assert.equal(resolveAgentHooks(target, ["--agent-hooks"]), true);
 	assert.equal(resolveAgentHooks(target, ["--no-agent-hooks"]), false);
+
+	// Legacy v1 lock without agentHooks field and without .claude/settings.json -> false.
+	writeFileSync(
+		join(target, LOCK),
+		JSON.stringify({
+			version: 1,
+			kitRevision: null,
+			files: { "config/detekt/detekt.yml": "deadbeef" },
+		}),
+	);
+	assert.equal(resolveAgentHooks(target, []), false);
+	assert.equal(resolveAgentHooks(target, ["--agent-hooks"]), true);
 
 	// Legacy v1 lock without agentHooks field falls back to .claude/settings.json in files.
 	writeFileSync(

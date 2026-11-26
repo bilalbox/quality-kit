@@ -30,7 +30,7 @@ pnpm apply -- --target ~/mycode/<repo> --packs js-ts,python
 pnpm apply -- --target ~/mycode/<repo> --packs dart
 pnpm apply -- --target ~/mycode/<repo> --packs kotlin-android
 pnpm apply -- --target ~/mycode/<repo> --python   # force-add python Fragment
-pnpm apply -- --target ~/mycode/<repo> --agent-hooks   # opt-in Claude Code DoD hooks
+pnpm apply -- --target ~/mycode/<repo> --no-agent-hooks  # opt out of Agent hooks (persisted in lock file)
 pnpm run upgrade -- --target ~/mycode/<repo> --dry-run   # `pnpm run`: bare `pnpm upgrade` is a pnpm builtin
 ```
 
@@ -56,14 +56,14 @@ pnpm run upgrade -- --target ~/mycode/<repo> --dry-run   # `pnpm run`: bare `pnp
 
 Each Pack owns its post-apply steps: the `## Post-apply` list in its `MODULE.md`. `apply` prints exactly that list per selected Pack under "Next"; do not restate the steps elsewhere.
 
-## Agent hooks (opt-in)
+## Agent hooks
 
-Pass `--agent-hooks` on apply to place Claude Code project hooks that enforce the Definition of Done (see composed `AGENTS.quality.md`):
+Enabled by default on fresh `apply` (opt out with `--no-agent-hooks`, persisted in `.quality-kit.lock.json` so subsequent `audit`/`upgrade`/`apply` runs honor it). Places multi-harness project hooks for Claude Code and Cursor that enforce the Definition of Done (see composed `AGENTS.quality.md`):
 
-- **PostToolUse** (`Edit|Write`): format/lint **only the edited file**, routed by extension to each selected Host (Biome for js-ts; `run-format.sh --fix <file>` for dart / kotlin-android).
-- **Stop**: runs the **top-level** `gate fast` (`./tools/quality/gate.sh fast` when a bash-gate Host is selected, else `pnpm gate:fast`) — never a Host-namespaced `tools/quality/<pack>/gate.sh`. A failing gate exits 2 so Claude Code blocks finishing and surfaces the failure output.
+- **Post-edit** (Claude Code `PostToolUse` on `Edit|MultiEdit|Write`; Cursor `afterFileEdit`): formats and lint-checks **only the edited file**, routed by extension to each selected Host and Fragment (Biome for js-ts; pinned `ruff format` + `ruff check --fix` for python Host and Fragment `.py`/`.pyi`; `run-format.sh --fix <file>` for dart / kotlin-android). Unfixable Biome/Ruff errors exit `2` with diagnostics on stderr immediately on the edit turn.
+- **Stop** (Claude Code `Stop`; Cursor `stop`): runs the **top-level** `gate fast` (`./tools/quality/gate.sh fast` when a bash-gate Host is selected, else `pnpm gate:fast`) — never a Host-namespaced `tools/quality/<pack>/gate.sh`. A failing gate exits `2` so the agent is blocked with the failure output; loop guards (`stop_hook_active`, Cursor `loop_count > 0` / `status` `aborted`|`error`) prevent infinite loops.
 
-Files: `.claude/settings.json` + `tools/quality/agent-hooks.sh` (owned, composed once for the whole Host selection). Audit/upgrade keep the opt-in when the Lock file already records `.claude/settings.json` (or pass `--agent-hooks` again). Cursor / other agents are out of scope for this Placement.
+Files: `.claude/settings.json`, `.cursor/hooks.json`, and `tools/quality/agent-hooks.sh` (owned, composed once for the whole selection). Legacy Targets with a pre-existing Lock file lacking `agentHooks` and `.claude/settings.json` stay opted out on read-only `audit`/`upgrade` until opting in with `--agent-hooks`.
 
 ## Packs
 

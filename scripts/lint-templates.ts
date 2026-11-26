@@ -24,6 +24,8 @@ import {
 	composeCiWorkflow,
 	type CiHostId,
 } from "./packs/ci";
+import { composeAgentHooksSh } from "./packs/compose-agent-hooks";
+import type { PackId } from "./packs/types";
 
 const SHARED_TEMPLATES = join("languages", "shared", "templates");
 
@@ -153,6 +155,24 @@ function lintComposedWorkflow(
 	return run("actionlint", [], scratch, label);
 }
 
+const AGENT_HOOKS_COMBOS: readonly (readonly PackId[])[] = [
+	["js-ts", "python"],
+	["python", "dart", "kotlin-android"],
+	["dart"],
+];
+
+/** Shellcheck generated `tools/quality/agent-hooks.sh` across representative Host/Fragment combos. */
+function lintComposedAgentHooks(): boolean {
+	const scratch = mkdtempSync(join(tmpdir(), "quality-kit-agent-hooks-"));
+	const files: string[] = [];
+	for (const combo of AGENT_HOOKS_COMBOS) {
+		const rel = `agent-hooks-${combo.join("+")}.sh`;
+		writeFileSync(join(scratch, rel), composeAgentHooksSh(combo));
+		files.push(rel);
+	}
+	return run("shellcheck", files, scratch);
+}
+
 function main(): void {
 	const root = resolveRoot(process.argv.slice(2));
 	const dirs = templateDirs(root);
@@ -162,6 +182,9 @@ function main(): void {
 	let ok = true;
 	if (scripts.length > 0) {
 		ok = run("shellcheck", ["-x", "-P", "SCRIPTDIR", ...scripts], root) && ok;
+	}
+	if (scripts.length > 0 && existsSync(join(root, "pins.json"))) {
+		ok = lintComposedAgentHooks() && ok;
 	}
 	if (huskyHooks.length > 0) {
 		ok = run("shellcheck", ["-s", "sh", ...huskyHooks], root) && ok;

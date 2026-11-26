@@ -58,9 +58,9 @@ export function agentsAgentHooksSection(hosts: readonly PackId[]): string {
 			? "`./tools/quality/gate.sh fast`"
 			: "`pnpm gate:fast`";
 	return [
-		"### Agent hooks (opt-in)",
+		"### Agent hooks",
 		"",
-		`Applied with \`pnpm apply -- --agent-hooks\`: Claude Code project hooks in \`.claude/settings.json\` enforce this Definition of Done. After each \`Edit\`/\`Write\`, format/lint **only the changed file** (Host tools by extension). On \`Stop\`, run the top-level ${gate} and **block** finishing when it fails (failure output is shown to the agent). Helper: \`tools/quality/agent-hooks.sh\`.`,
+		`Project hooks in \`.claude/settings.json\` (Claude Code) and \`.cursor/hooks.json\` (Cursor) enforce this Definition of Done (opt out with \`--no-agent-hooks\`). After each file edit, format and lint-check **only the changed file** (Host and Fragment tools by extension) and surface unfixable errors immediately. On \`Stop\`, run the top-level ${gate} and **block** finishing when it fails (failure output is shown to the agent). Helper: \`tools/quality/agent-hooks.sh\`.`,
 		"",
 	].join("\n");
 }
