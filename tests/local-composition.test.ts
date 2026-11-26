@@ -207,6 +207,7 @@ test("apply: dart,kotlin-android writes both Host gates and composed entrypoints
 	assert.deepEqual(
 		readdirSync(join(target, "tools/quality")).sort(),
 		[
+			"agent-hooks.sh",
 			"check-baseline-growth.sh",
 			"dart",
 			"gate-lib.sh",

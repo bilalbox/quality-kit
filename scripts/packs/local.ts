@@ -11,6 +11,7 @@ import { agentsAgentHooksSection, composeAgentsQuality } from "./compose-agents"
 import {
 	composeAgentHooksSettings,
 	composeAgentHooksSh,
+	composeCursorHooksSettings,
 } from "./compose-agent-hooks";
 import { composeEditorconfig } from "./compose-editorconfig";
 import { composeGateSh } from "./compose-gate";
@@ -49,10 +50,11 @@ export {
 	AGENT_HOOKS_DESCRIPTION,
 	composeAgentHooksSettings,
 	composeAgentHooksSh,
+	composeCursorHooksSettings,
 } from "./compose-agent-hooks";
 
 export type ComposeLocalPlacementsOpts = {
-	/** Opt-in Claude Code agent hooks (#20). */
+	/** Multi-harness Agent hooks (default on; opt out with `--no-agent-hooks`). */
 	agentHooks?: boolean;
 };
 
@@ -86,7 +88,7 @@ export function composedLocalPlacements(
 
 	const out: Placement[] = [];
 	const label = local[0]!;
-	const agentHooks = opts.agentHooks === true;
+	const agentHooks = opts.agentHooks ?? true;
 
 	out.push(
 		ownedGenerated(label, ".editorconfig", composeEditorconfig(packs)),
@@ -142,6 +144,13 @@ export function composedLocalPlacements(
 				label,
 				".claude/settings.json",
 				composeAgentHooksSettings(packs),
+			),
+		);
+		out.push(
+			ownedGenerated(
+				label,
+				".cursor/hooks.json",
+				composeCursorHooksSettings(packs),
 			),
 		);
 		out.push(
