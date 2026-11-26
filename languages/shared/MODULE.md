@@ -32,11 +32,12 @@ Betterleaks **v1** (pin 1.x until v2 is stable), offline detection only (no `--v
 
 ### Wrapper
 
-`tools/quality/run-secret-scan.sh [--staged] [--verbose] [-- extra betterleaks args]`. Plain bash, no Node and no Host `lib.sh`, so every Host runs the same script. Prefers `betterleaks-v1` on PATH, then `betterleaks`, and refuses any other major version.
+`tools/quality/run-secret-scan.sh [--staged | --diff [--base <ref>]] [--verbose] [-- extra betterleaks args]`. Plain bash, no Node and no Host `lib.sh`, so every Host runs the same script. Prefers `betterleaks-v1` on PATH, then `betterleaks`, and refuses any other major version.
 
 | Mode | Command |
 | --- | --- |
 | `--staged` (pre-commit) | `betterleaks git --staged` |
+| `--diff` (diff gate) | `betterleaks dir <changed/untracked files…>` (exits `0` immediately on clean trees) |
 | default (local gate) | `betterleaks dir .` (working tree + untracked) |
 | `CI=true` | `betterleaks git --log-opts=origin/$GITHUB_BASE_REF..HEAD` (fallback: full `git` when the base ref is unset or missing) |
 

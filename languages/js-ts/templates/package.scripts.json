@@ -8,6 +8,7 @@
 	"lint:complexity": "tsx scripts/ratchets/run-complexity.ts",
 	"lint:file-size": "bash tools/quality/run-file-size-ratchet.sh",
 	"lint:coverage": "bash tools/quality/run-coverage-ratchet.sh --pack js-ts",
+	"gate:diff": "bash tools/quality/js-ts/gate.sh diff",
 	"gate:fast": "bash tools/quality/js-ts/gate.sh fast",
 	"gate": "bash tools/quality/js-ts/gate.sh full",
 	"prepare": "husky"

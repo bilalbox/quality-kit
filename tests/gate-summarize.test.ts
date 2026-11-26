@@ -407,6 +407,421 @@ test("js-ts gate: suppresses pnpm script headers on failure via pnpm --silent", 
 	assert.match(output, /# gate:fast FAILED: lint lint:py$/m);
 });
 
+test("gate-lib: step_parallel + flush_parallel runs concurrently with deterministic registration order and respects QUALITY_GATE_JOBS=1", () => {
+	const target = tempTarget();
+	placeGateLib(target);
+	const runner = join(target, "tools/quality/par-test.sh");
+	writeFileSync(
+		runner,
+		`#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+source "\${SCRIPT_DIR}/gate-lib.sh"
+mode=""
+quality_gate_parse_args "$@"
+quality_gate_require_mode "[fast|full|diff] [--verbose]"
+echo "# gate:\${mode}"
+step_parallel first bash -c 'sleep 0.25; echo "err first"; exit 1'
+step_parallel second bash -c 'sleep 0.02; echo "err second"; exit 1'
+step_parallel third bash -c 'sleep 0.02; echo "ok third"; exit 0'
+flush_parallel
+quality_gate_finish
+`,
+	);
+	chmodSync(runner, 0o755);
+
+	// Default parallel: slow first step fails after fast second step, yet order stays deterministic
+	const parRes = spawnSync("bash", [runner, "fast"], {
+		cwd: target,
+		encoding: "utf8",
+	});
+	const parOut = `${parRes.stdout}${parRes.stderr}`;
+	assert.equal(parRes.status, 1, parOut);
+	const idxFirst = parOut.indexOf("✗ first ");
+	const idxSecond = parOut.indexOf("✗ second ");
+	const idxThird = parOut.indexOf("✓ third ");
+	assert.ok(idxFirst >= 0 && idxSecond > idxFirst && idxThird > idxSecond, parOut);
+	assert.match(parOut, /# gate:fast FAILED: first second$/m);
+	assert.match(parOut, /err first/);
+	assert.match(parOut, /err second/);
+	assert.doesNotMatch(parOut, /ok third/);
+
+	// QUALITY_GATE_JOBS=1 forces serial execution (no overlap)
+	const overlapRunner = join(target, "tools/quality/overlap-test.sh");
+	const lockDir = join(target, "lock");
+	const overlapMarker = join(target, "overlapped");
+	writeFileSync(
+		overlapRunner,
+		`#!/usr/bin/env bash
+set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+source "\${SCRIPT_DIR}/gate-lib.sh"
+mode="fast"
+quality_gate_begin
+run_one() {
+	if ! mkdir "${lockDir}" 2>/dev/null; then
+		touch "${overlapMarker}"
+		sleep 0.15
+		return 0
+	fi
+	sleep 0.15
+	rmdir "${lockDir}" 2>/dev/null || true
+}
+step_parallel a run_one
+step_parallel b run_one
+flush_parallel
+quality_gate_finish
+`,
+	);
+	chmodSync(overlapRunner, 0o755);
+
+	const serialRes = spawnSync("bash", [overlapRunner], {
+		cwd: target,
+		encoding: "utf8",
+		env: { ...process.env, QUALITY_GATE_JOBS: "1" },
+	});
+	assert.equal(serialRes.status, 0, serialRes.stdout + serialRes.stderr);
+	assert.equal(
+		spawnSync("test", ["-e", overlapMarker]).status,
+		1,
+		"QUALITY_GATE_JOBS=1 must not overlap steps",
+	);
+
+	const concurrentRes = spawnSync("bash", [overlapRunner], {
+		cwd: target,
+		encoding: "utf8",
+		env: { ...process.env, QUALITY_GATE_JOBS: "2" },
+	});
+	assert.equal(concurrentRes.status, 0, concurrentRes.stdout + concurrentRes.stderr);
+	assert.equal(
+		spawnSync("test", ["-e", overlapMarker]).status,
+		0,
+		"QUALITY_GATE_JOBS=2 should run steps concurrently",
+	);
+
+	// Verbose mode bypasses parallel buffering and streams in registration order
+	const verboseRes = spawnSync("bash", [runner, "fast", "--verbose"], {
+		cwd: target,
+		encoding: "utf8",
+	});
+	const verboseOut = `${verboseRes.stdout}${verboseRes.stderr}`;
+	assert.equal(verboseRes.status, 1, verboseOut);
+	assert.match(verboseOut, /^==> first$/m);
+	assert.match(verboseOut, /^==> second$/m);
+	assert.match(verboseOut, /^==> third$/m);
+	assert.match(verboseOut, /ok third/);
+});
+
+test("gate-lib: quality_changed_files lists modified/untracked files and respects --base", () => {
+	const target = tempTarget();
+	placeGateLib(target);
+	const script = join(target, "tools/quality/changed-test.sh");
+	writeFileSync(
+		script,
+		`#!/usr/bin/env bash
+set -euo pipefail
+source "${join(target, "tools/quality/gate-lib.sh")}"
+quality_changed_files "$@"
+`,
+	);
+	chmodSync(script, 0o755);
+
+	const init = spawnSync(
+		"bash",
+		[
+			"-c",
+			`git init -q && git config user.email kit@example.com && git config user.name kit && git config commit.gpgsign false && echo "a" > a.txt && git add -A && git commit -q -m "c1" && echo "b" > b.txt && git add b.txt && git commit -q -m "c2"`,
+		],
+		{ cwd: target, encoding: "utf8" },
+	);
+	assert.equal(init.status, 0, init.stdout + init.stderr);
+
+	// Clean tree vs HEAD -> empty
+	const clean = spawnSync("bash", [script], { cwd: target, encoding: "utf8" });
+	assert.equal(clean.status, 0, clean.stderr);
+	assert.equal(clean.stdout.trim(), "");
+
+	// vs HEAD~1 -> b.txt
+	const vsBase = spawnSync("bash", [script, "--base", "HEAD~1"], {
+		cwd: target,
+		encoding: "utf8",
+	});
+	assert.equal(vsBase.status, 0, vsBase.stderr);
+	assert.equal(vsBase.stdout.trim(), "b.txt");
+
+	// Modify a.txt + add untracked c.txt -> both listed
+	writeFileSync(join(target, "a.txt"), "a2\n");
+	writeFileSync(join(target, "c.txt"), "c\n");
+	const dirty = spawnSync("bash", [script], { cwd: target, encoding: "utf8" });
+	assert.equal(dirty.status, 0, dirty.stderr);
+	assert.deepEqual(dirty.stdout.trim().split("\n"), ["a.txt", "c.txt"]);
+});
+
+test("gate diff: clean repo exits 0 immediately across composed and per-Host gates", () => {
+	const target = tempTarget();
+	placeGateLib(target);
+	const quality = join(target, "tools/quality");
+	for (const pack of ["python", "dart", "kotlin-android", "js-ts"] as const) {
+		mkdirSync(join(quality, pack), { recursive: true });
+		const gate = join(quality, `${pack}/gate.sh`);
+		writeFileSync(
+			gate,
+			readFileSync(
+				join(kitRoot, `languages/${pack}/templates/tools/quality/${pack}/gate.sh`),
+				"utf8",
+			),
+		);
+		chmodSync(gate, 0o755);
+	}
+	// kotlin-android sources lib.sh
+	writeFileSync(
+		join(quality, "kotlin-android/lib.sh"),
+		readFileSync(
+			join(kitRoot, "languages/kotlin-android/templates/tools/quality/kotlin-android/lib.sh"),
+			"utf8",
+		),
+	);
+	const topGate = join(quality, "gate.sh");
+	writeFileSync(topGate, composeGateSh(["python", "dart", "kotlin-android"]));
+	chmodSync(topGate, 0o755);
+
+	// Make every step stub fail so we prove none of them run on a clean tree
+	writeStubs(
+		target,
+		[
+			"tools/quality/python/run-format.sh",
+			"tools/quality/python/run-lint.sh",
+			"tools/quality/python/run-types.sh",
+			"tools/quality/dart/run-format.sh",
+			"tools/quality/dart/run-analyze.sh",
+			"tools/quality/kotlin-android/run-format.sh",
+			"tools/quality/run-secret-scan.sh",
+			"tools/quality/run-file-size-ratchet.sh",
+		],
+		new Set([
+			"run-format",
+			"run-lint",
+			"run-types",
+			"run-analyze",
+			"run-secret-scan",
+			"run-file-size-ratchet",
+		]),
+	);
+
+	const init = spawnSync(
+		"bash",
+		[
+			"-c",
+			`git init -q && git config user.email kit@example.com && git config user.name kit && git config commit.gpgsign false && git add -A && git commit -q -m "init"`,
+		],
+		{ cwd: target, encoding: "utf8" },
+	);
+	assert.equal(init.status, 0, init.stdout + init.stderr);
+
+	for (const gatePath of [
+		topGate,
+		join(quality, "python/gate.sh"),
+		join(quality, "dart/gate.sh"),
+		join(quality, "kotlin-android/gate.sh"),
+		join(quality, "js-ts/gate.sh"),
+	]) {
+		const res = spawnSync("bash", [gatePath, "diff"], {
+			cwd: target,
+			encoding: "utf8",
+		});
+		const out = `${res.stdout}${res.stderr}`;
+		assert.equal(res.status, 0, `${gatePath}: ${out}`);
+		assert.match(out, /^# gate:diff ok \(clean\)$/m, `${gatePath}: ${out}`);
+	}
+});
+
+test("gate diff: multi-Host composed gate runs only touched Host language steps and catches errors in untracked files", () => {
+	const target = tempTarget();
+	placeGateLib(target);
+	const quality = join(target, "tools/quality");
+	for (const pack of ["python", "dart"] as const) {
+		mkdirSync(join(quality, pack), { recursive: true });
+		const gate = join(quality, `${pack}/gate.sh`);
+		writeFileSync(
+			gate,
+			readFileSync(
+				join(kitRoot, `languages/${pack}/templates/tools/quality/${pack}/gate.sh`),
+				"utf8",
+			),
+		);
+		chmodSync(gate, 0o755);
+	}
+	writeFileSync(
+		join(quality, "dart/lib.sh"),
+		readFileSync(
+			join(kitRoot, "languages/dart/templates/tools/quality/dart/lib.sh"),
+			"utf8",
+		),
+	);
+	writeFileSync(join(target, "pubspec.yaml"), "name: demo\n");
+	const topGate = join(quality, "gate.sh");
+	writeFileSync(topGate, composeGateSh(["python", "dart"]));
+	chmodSync(topGate, 0o755);
+
+	const logFile = join(target, "invocations.log");
+	for (const rel of [
+		"tools/quality/python/run-format.sh",
+		"tools/quality/python/run-lint.sh",
+		"tools/quality/python/run-types.sh",
+		"tools/quality/dart/run-format.sh",
+		"tools/quality/dart/run-analyze.sh",
+		"tools/quality/run-secret-scan.sh",
+		"tools/quality/run-file-size-ratchet.sh",
+	]) {
+		const abs = join(target, rel);
+		mkdirSync(join(abs, ".."), { recursive: true });
+		writeFileSync(
+			abs,
+			`#!/usr/bin/env bash
+printf '%s %s\\n' "${rel}" "$*" >> "${logFile}"
+exit 0
+`,
+		);
+		chmodSync(abs, 0o755);
+	}
+
+	const init = spawnSync(
+		"bash",
+		[
+			"-c",
+			`git init -q && git config user.email kit@example.com && git config user.name kit && git config commit.gpgsign false && echo "invocations.log" > .gitignore && git add -A && git commit -q -m "init"`,
+		],
+		{ cwd: target, encoding: "utf8" },
+	);
+	assert.equal(init.status, 0, init.stdout + init.stderr);
+
+	// Add an untracked .py file -> python steps run, dart format/analyze are skipped!
+	writeFileSync(join(target, "app.py"), "x = 1\n");
+	const pyRes = spawnSync("bash", [topGate, "diff"], {
+		cwd: target,
+		encoding: "utf8",
+	});
+	assert.equal(pyRes.status, 0, pyRes.stdout + pyRes.stderr);
+	const pyLog = readFileSync(logFile, "utf8");
+	assert.match(pyLog, /python\/run-format\.sh --files app\.py/);
+	assert.match(pyLog, /python\/run-lint\.sh app\.py/);
+	assert.match(pyLog, /python\/run-types\.sh/);
+	assert.match(pyLog, /run-secret-scan\.sh --diff/);
+	assert.doesNotMatch(pyLog, /dart\/run-format\.sh/);
+	assert.doesNotMatch(pyLog, /dart\/run-analyze\.sh/);
+
+	// Now fail python/run-lint.sh -> gate diff catches the error in the untracked file
+	writeFileSync(
+		join(target, "tools/quality/python/run-lint.sh"),
+		'#!/usr/bin/env bash\necho "bad python lint"\nexit 1\n',
+	);
+	chmodSync(join(target, "tools/quality/python/run-lint.sh"), 0o755);
+	const failRes = spawnSync("bash", [topGate, "diff"], {
+		cwd: target,
+		encoding: "utf8",
+	});
+	const failOut = `${failRes.stdout}${failRes.stderr}`;
+	assert.equal(failRes.status, 1, failOut);
+	assert.match(failOut, /bad python lint/);
+	assert.match(failOut, /# gate:diff FAILED: lint$/m);
+});
+
+test("js-ts incremental tsc: tsconfig.base.json enables incremental and .gitignore + biome.json exclude *.tsbuildinfo", () => {
+	const tsconfig = JSON.parse(
+		readFileSync(
+			join(kitRoot, "languages/js-ts/templates/tsconfig.base.json"),
+			"utf8",
+		),
+	) as { compilerOptions: Record<string, unknown> };
+	assert.equal(tsconfig.compilerOptions.incremental, true);
+	assert.equal(tsconfig.compilerOptions.noEmit, true);
+
+	const gitignore = readFileSync(
+		join(kitRoot, "languages/js-ts/templates/.gitignore"),
+		"utf8",
+	);
+	assert.match(gitignore, /^\*\.tsbuildinfo$/m);
+
+	const biome = JSON.parse(
+		readFileSync(join(kitRoot, "languages/js-ts/templates/biome.json"), "utf8"),
+	) as { files: { includes: string[] } };
+	assert.ok(
+		biome.files.includes.includes("!!**/*.tsbuildinfo"),
+		`biome.json missing !!**/*.tsbuildinfo: ${JSON.stringify(biome.files.includes)}`,
+	);
+});
+
+test("js-ts gate diff: checks changed .ts file with Biome, skips untouched lint:py Fragment, and catches errors in untracked .ts files", () => {
+	const target = tempTarget();
+	placeGateLib(target);
+	mkdirSync(join(target, "tools/quality/js-ts"), { recursive: true });
+	const gate = join(target, "tools/quality/js-ts/gate.sh");
+	writeFileSync(
+		gate,
+		readFileSync(
+			join(kitRoot, "languages/js-ts/templates/tools/quality/js-ts/gate.sh"),
+			"utf8",
+		),
+	);
+	chmodSync(gate, 0o755);
+
+	writeFileSync(
+		join(target, "biome.json"),
+		readFileSync(join(kitRoot, "languages/js-ts/templates/biome.json"), "utf8"),
+	);
+	writeFileSync(
+		join(target, "package.json"),
+		JSON.stringify({
+			name: "demo-diff",
+			private: true,
+			scripts: {
+				"lint:secrets": "exit 0",
+				"lint:file-size": "exit 0",
+				typecheck: "exit 0",
+				"lint:py": 'echo "should not run when only ts changed" && exit 1',
+			},
+		}),
+	);
+	symlinkSync(join(kitRoot, "node_modules"), join(target, "node_modules"));
+
+	const init = spawnSync(
+		"bash",
+		[
+			"-c",
+			`git init -q && git config user.email kit@example.com && git config user.name kit && git config commit.gpgsign false && echo "node_modules/" > .gitignore && git add -A && git commit -q -m "init"`,
+		],
+		{ cwd: target, encoding: "utf8" },
+	);
+	assert.equal(init.status, 0, init.stdout + init.stderr);
+
+	// Safe untracked .ts file passes and skips lint:py
+	writeFileSync(join(target, "good.ts"), "export const answer = 42;\n");
+	const okRes = spawnSync("bash", [gate, "diff", "lint:py"], {
+		cwd: target,
+		encoding: "utf8",
+		env: { ...process.env, pnpm_config_verify_deps_before_run: "false" },
+	});
+	const okOut = `${okRes.stdout}${okRes.stderr}`;
+	assert.equal(okRes.status, 0, okOut);
+	assert.match(okOut, /^✓ lint /m);
+	assert.match(okOut, /^✓ secrets /m);
+	assert.match(okOut, /^✓ file-size /m);
+	assert.match(okOut, /^✓ typecheck /m);
+	assert.doesNotMatch(okOut, /lint:py/);
+	assert.match(okOut, /^# gate:diff ok$/m);
+
+	// Untracked .ts file with unformatted / lint issue fails
+	writeFileSync(join(target, "bad.ts"), "export const x=1\n");
+	const failRes = spawnSync("bash", [gate, "diff", "lint:py"], {
+		cwd: target,
+		encoding: "utf8",
+		env: { ...process.env, pnpm_config_verify_deps_before_run: "false" },
+	});
+	const failOut = `${failRes.stdout}${failRes.stderr}`;
+	assert.equal(failRes.status, 1, failOut);
+	assert.match(failOut, /# gate:diff FAILED: lint$/m);
+});
+
 test("REFERENCE.md documents the Host gate contract", () => {
 	const ref = readFileSync(join(kitRoot, "REFERENCE.md"), "utf8");
 	assert.match(ref, /Host gate contract/i);

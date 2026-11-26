@@ -22,7 +22,7 @@ Incidental helper scripts (e.g. Flutter `tool/*.py`) do **not** auto-select this
 | Secrets | **Betterleaks v1** | Shared layer (Host mode). |
 | Dependency vulns | **osv-scanner** | Shared layer; Host `gate.sh full` only. |
 | Hooks | **lefthook** (Host) | pre-commit: secrets + format check of staged content; pre-push: full gate. |
-| Orchestration | **`tools/quality/python/gate.sh`** | `fast` = format + lint + types + boundaries + deadcode + secrets; `full` = fast + vulns + coverage ratchet. Run-all + summary (same contract as other Hosts). |
+| Orchestration | **`tools/quality/python/gate.sh`** | `diff` (`make gate-diff`) = changed `.py` format/lint + types + `secrets --diff` + `file-size` (skips Python steps if no Python files changed); `fast` = format + lint + types + boundaries + deadcode + secrets + file-size (parallelized via `step_parallel`); `full` = fast + vulns + coverage ratchet. Run-all + summary (same contract as other Hosts). |
 
 ## Pre-commit format
 

@@ -21,7 +21,7 @@ Standalone Host for Jetpack Compose apps and libraries: `tools/quality/kotlin-an
 | Hooks | **lefthook** | pre-commit: secrets + format check of staged content (see Pre-commit format); pre-push: full |
 | Orchestration | `tools/quality/kotlin-android/gate.sh` (top-level `tools/quality/gate.sh` dispatches) → `./gradlew -q --continue qualityFast|qualityFull` | — |
 
-`tools/quality/kotlin-android/gate.sh` runs every step even after a failure and ends with a summary: failing steps, `*_compare.png` diff images to open, and previews that have no golden yet.
+`tools/quality/kotlin-android/gate.sh` runs independent checks (`format`, `secrets`, `file-size`, and Gradle `qualityFast`/`qualityFull`) concurrently via `step_parallel` + `flush_parallel` (keeping Gradle as a single `--continue` invocation) and supports `diff` (`make gate-diff`, checking changed `.kt`/`.kts` + `secrets --diff` + `file-size` and skipping Gradle when no Kotlin/Gradle/manifest/res files changed). It runs every step even after a failure and ends with a summary: failing steps, `*_compare.png` diff images to open, and previews that have no golden yet.
 
 ## Pre-commit format
 

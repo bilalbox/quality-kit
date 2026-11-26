@@ -14,7 +14,7 @@ Standalone host (not composed onto js-ts): Makefile / `tools/quality/dart/*.sh`,
 | Dependency vulns | **osv-scanner** | From the Shared layer; `gate.sh full` / `make vulns`. |
 | Dependencies | **dependency_validator 5.1.0** | Missing / unused / over-/under-promoted deps. Activated via `dart pub global`. |
 | Hooks | **lefthook** | pre-commit: secrets + format check of staged content (see Pre-commit format); pre-push: full gate. |
-| Orchestration | **`tools/quality/dart/gate.sh`** (top-level `tools/quality/gate.sh` dispatches) | `fast` = format + analyze + secrets + deps; `full` = fast + vulns + coverage ratchet. Runs every step then summarizes failures (REFERENCE.md Host gate contract). |
+| Orchestration | **`tools/quality/dart/gate.sh`** (top-level `tools/quality/gate.sh` dispatches) | `diff` (`make gate-diff`) = changed `.dart` format + affected root `analyze` + `secrets --diff` + `file-size`; `fast` = format + analyze + secrets + file-size (parallelized via `step_parallel`) + deps; `full` = fast + vulns + coverage ratchet. Runs every step then summarizes failures (REFERENCE.md Host gate contract). |
 | Coverage | **`flutter test --coverage` + shared ratchet** | full; `baselines/coverage.json` per package root |
 
 ## Pre-commit format

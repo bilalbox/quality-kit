@@ -343,7 +343,7 @@ test("file-size ratchet: all 4 Host gates wire step file-size in fast mode and j
 		"utf8",
 	);
 	const jsFastSection = jsGate.split('if [[ "${mode}" == "full" ]]')[0] ?? "";
-	assert.match(jsFastSection, /step file-size pnpm --silent lint:file-size/);
+	assert.match(jsFastSection, /step(?:_parallel)? file-size pnpm --silent lint:file-size/);
 
 	for (const host of ["python", "dart", "kotlin-android"] as const) {
 		const gate = readFileSync(
@@ -353,7 +353,7 @@ test("file-size ratchet: all 4 Host gates wire step file-size in fast mode and j
 		const fastSection = gate.split('if [[ "${mode}" == "full" ]]')[0] ?? "";
 		assert.match(
 			fastSection,
-			/step file-size "\$\{SCRIPT_DIR\}\/\.\.\/run-file-size-ratchet\.sh"/,
+			/step(?:_parallel)? file-size "\$\{SCRIPT_DIR\}\/\.\.\/run-file-size-ratchet\.sh"/,
 			`${host}: gate.sh missing step file-size in fast section`,
 		);
 	}

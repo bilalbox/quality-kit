@@ -4,10 +4,11 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 QUALITY := $(ROOT)/tools/quality
 KOTLIN_Q := $(QUALITY)/kotlin-android
 
-.PHONY: gate gate-fast format format-fix secrets vulns screenshots-record screenshots-compare doctor help
+.PHONY: gate gate-fast gate-diff format format-fix secrets vulns screenshots-record screenshots-compare doctor help
 
 help:
 	@echo "Targets:"
+	@echo "  make gate-diff            changed-file ktfmt + secrets + file-size (+ qualityFast when Kotlin/Gradle changed)"
 	@echo "  make gate-fast            ktfmt + secrets + detekt + compile"
 	@echo "  make gate                 gate-fast + osv-scanner + lint + tests + screenshots + coverage + buildHealth"
 	@echo "  make format               ktfmt check"
@@ -17,6 +18,9 @@ help:
 	@echo "  make screenshots-record   re-record Roborazzi goldens"
 	@echo "  make screenshots-compare  write *_compare.png diffs without failing"
 	@echo "  make doctor               check JDK / Android SDK / tools"
+
+gate-diff:
+	@$(QUALITY)/gate.sh diff
 
 gate-fast:
 	@$(QUALITY)/gate.sh fast

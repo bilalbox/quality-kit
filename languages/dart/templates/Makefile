@@ -4,10 +4,11 @@ ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 QUALITY := $(ROOT)/tools/quality
 DART_Q := $(QUALITY)/dart
 
-.PHONY: gate gate-fast format analyze deps secrets vulns test help
+.PHONY: gate gate-fast gate-diff format analyze deps secrets vulns test help
 
 help:
 	@echo "Targets:"
+	@echo "  make gate-diff  changed-file format + affected analyze + secrets + file-size"
 	@echo "  make gate-fast  format + analyze + secrets + deps"
 	@echo "  make gate       gate-fast + osv-scanner + coverage ratchet"
 	@echo "  make format     dart format --set-exit-if-changed"
@@ -16,6 +17,9 @@ help:
 	@echo "  make secrets    Betterleaks scan"
 	@echo "  make vulns      osv-scanner lockfile scan"
 	@echo "  make test       flutter/dart test"
+
+gate-diff:
+	@$(QUALITY)/gate.sh diff
 
 gate-fast:
 	@$(QUALITY)/gate.sh fast

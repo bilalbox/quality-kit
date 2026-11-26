@@ -76,7 +76,20 @@ test("compose: dart + kotlin-android gate.sh runs both Host gates", () => {
 test("compose: js-ts + dart gate.sh runs pnpm and dart", () => {
 	const sh = composeGateSh(["js-ts", "dart"]);
 	assert.match(sh, /pnpm gate/);
+	assert.match(sh, /pnpm gate:diff/);
 	assert.match(sh, /tools\/quality\/dart\/gate\.sh/);
+});
+
+test("compose: Makefiles include gate-diff target for single and multi-Host", () => {
+	for (const packs of [
+		["python"],
+		["dart"],
+		["kotlin-android"],
+		["dart", "kotlin-android"],
+	] as PackId[][]) {
+		const mk = composeMakefile(packs);
+		assert.match(mk, /^gate-diff:\n\t@\$\(QUALITY\)\/gate\.sh diff$/m, packs.join("+"));
+	}
 });
 
 test("compose: single Host lefthook / editorconfig / Makefile / AGENTS match templates", () => {

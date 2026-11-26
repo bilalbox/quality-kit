@@ -47,10 +47,18 @@ function plantLeak(target: string, rel: string, body?: string): void {
 
 function scan(
 	target: string,
-	opts: { staged?: boolean; verbose?: boolean; env?: NodeJS.ProcessEnv } = {},
+	opts: {
+		staged?: boolean;
+		diff?: boolean;
+		base?: string;
+		verbose?: boolean;
+		env?: NodeJS.ProcessEnv;
+	} = {},
 ) {
 	const args = [join(target, "tools/quality/run-secret-scan.sh")];
 	if (opts.staged) args.push("--staged");
+	if (opts.diff) args.push("--diff");
+	if (opts.base) args.push("--base", opts.base);
 	if (opts.verbose) args.push("--verbose");
 	const res = spawnSync("bash", args, {
 		cwd: target,
@@ -247,4 +255,59 @@ test("secret scan: local run omits --verbose by default and passes it only on --
 	});
 	assert.equal(resEnv.status, 0, resEnv.output);
 	assert.match(readFileSync(logEnv, "utf8"), /--verbose/);
+});
+
+test("secret scan --diff: clean tree skips betterleaks; dirty tree scans only changed/untracked files", () => {
+	const target = appliedTarget("js-ts");
+	initGit(target);
+	writeFileSync(join(target, "tracked.txt"), "hello\n");
+	git(target, "add", "-A");
+	git(target, "commit", "-q", "-m", "init");
+
+	// Clean tree: betterleaks must not be invoked at all
+	const logClean = join(target, "bl-clean.log");
+	const stubClean = stubBetterleaks(logClean);
+	const resClean = scan(target, {
+		diff: true,
+		env: { PATH: `${stubClean}:${process.env.PATH}` },
+	});
+	assert.equal(resClean.status, 0, resClean.output);
+	assert.equal(spawnSync("test", ["-e", logClean]).status, 1, "clean tree should not invoke betterleaks");
+
+	// Modify tracked file and add untracked file: only those two paths passed to betterleaks dir
+	writeFileSync(join(target, "tracked.txt"), "changed\n");
+	writeFileSync(join(target, "new-untracked.txt"), "fresh\n");
+	const logDirty = join(target, "bl-dirty.log");
+	const stubDirty = stubBetterleaks(logDirty);
+	const resDirty = scan(target, {
+		diff: true,
+		env: { PATH: `${stubDirty}:${process.env.PATH}` },
+	});
+	assert.equal(resDirty.status, 0, resDirty.output);
+	const args = readFileSync(logDirty, "utf8");
+	assert.match(args, /\bdir\b/);
+	assert.match(args, /\btracked\.txt\b/);
+	assert.match(args, /\bnew-untracked\.txt\b/);
+	assert.doesNotMatch(args, /\bdir \./);
+});
+
+test("secret scan --diff: catches real leak in modified or untracked file while ignoring untouched committed files", needsBetterleaks(), () => {
+	const target = appliedTarget("js-ts");
+	initGit(target);
+	// Commit a clean repo first
+	writeFileSync(join(target, "clean.ts"), "export const x = 1;\n");
+	git(target, "add", "-A");
+	git(target, "commit", "-q", "-m", "init");
+
+	// Clean tree passes
+	assert.equal(scan(target, { diff: true }).status, 0);
+
+	// Untracked file with leak fails
+	plantLeak(target, "untracked-leak.ts");
+	assert.equal(scan(target, { diff: true }).status, 1);
+
+	// Remove untracked leak, modify tracked file with leak -> fails
+	rmSync(join(target, "untracked-leak.ts"));
+	plantLeak(target, "clean.ts");
+	assert.equal(scan(target, { diff: true }).status, 1);
 });

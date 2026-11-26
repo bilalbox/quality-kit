@@ -2,7 +2,7 @@
 
 Detect: `package.json` at target root. Templates: `languages/js-ts/templates/`.
 
-`pnpm gate:fast` / `pnpm gate` invoke `tools/quality/js-ts/gate.sh`, which runs every step then summarizes failures (REFERENCE.md Host gate contract). Fragment Pack scripts are extra args on `gate:fast`, not a trailing `&&` chain.
+`pnpm gate:diff` / `pnpm gate:fast` / `pnpm gate` invoke `tools/quality/js-ts/gate.sh`, which runs independent read-only checks in parallel (`step_parallel` / `flush_parallel`, capped by `QUALITY_GATE_JOBS`, deterministic output order) then summarizes failures (REFERENCE.md Host gate contract). `pnpm gate:diff` checks only changed/untracked files (Biome + `secrets --diff` + `file-size` + incremental `typecheck`, exiting immediately on clean trees). Fragment Pack scripts are extra args on `gate:fast` / `gate:diff`, not a trailing `&&` chain.
 
 ## Tools
 
@@ -80,7 +80,7 @@ See [ADR-0001](../../docs/adr/0001-js-ts-biome-type-aware-and-ts7.md) for the Bi
 
 ## tsconfig strictness
 
-`tsconfig.base.json` is owned (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`). For greenfield repos, also enable `"exactOptionalPropertyTypes": true` in the Target's own `tsconfig.json` (see `SKILL.md` New).
+`tsconfig.base.json` is owned (`strict`, `noUncheckedIndexedAccess`, `noImplicitOverride`, `incremental: true` with `*.tsbuildinfo` excluded in `.gitignore` and `biome.json` for fast warm `tsc -b` runs). For greenfield repos, also enable `"exactOptionalPropertyTypes": true` in the Target's own `tsconfig.json` (see `SKILL.md` New).
 
 ## Complexity
 

@@ -15,7 +15,8 @@
 			"!!.rev-dep.baseline.json",
 			"!!.rev-dep.duplicates.json",
 			"!!**/tools/quality/ratchets",
-			"!!**/worker-configuration.d.ts"
+			"!!**/worker-configuration.d.ts",
+			"!!**/*.tsbuildinfo"
 		]
 	},
 	"formatter": {

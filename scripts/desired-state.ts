@@ -229,12 +229,21 @@ export function desiredState(
 
 	let packageJson: DesiredPackageJson | null = null;
 	if (hasJsTsHost) {
-		if (gateFragments.length > 0 && scripts["gate:fast"]) {
+		if (gateFragments.length > 0) {
 			// Extra args become Host-gate steps (run-all-then-summarize; see REFERENCE).
-			scripts = {
-				...scripts,
-				"gate:fast": `${scripts["gate:fast"]} ${gateFragments.join(" ")}`,
-			};
+			const suffix = gateFragments.join(" ");
+			if (scripts["gate:fast"]) {
+				scripts = {
+					...scripts,
+					"gate:fast": `${scripts["gate:fast"]} ${suffix}`,
+				};
+			}
+			if (scripts["gate:diff"]) {
+				scripts = {
+					...scripts,
+					"gate:diff": `${scripts["gate:diff"]} ${suffix}`,
+				};
+			}
 		}
 		packageJson = {
 			scripts,
