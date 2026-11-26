@@ -28,7 +28,7 @@ step secrets "${SCRIPT_DIR}/../run-secret-scan.sh"
 if [[ "${mode}" == "full" ]]; then
 	step vulns "${SCRIPT_DIR}/../run-vuln-scan.sh"
 	# Collector runs pytest under coverage.py; replaces bare run-test.sh.
-	step coverage "${SCRIPT_DIR}/../run-coverage-ratchet.sh"
+	step coverage "${SCRIPT_DIR}/../run-coverage-ratchet.sh" --pack python
 fi
 
 quality_gate_finish

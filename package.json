@@ -4,10 +4,12 @@
 	"type": "module",
 	"description": "Copy-in quality gate templates by language pack (js-ts, python, dart, kotlin-android; rust stub)",
 	"scripts": {
+		"qk": "tsx scripts/qk.ts",
 		"audit": "tsx scripts/audit.ts",
 		"apply": "tsx scripts/apply.ts",
 		"upgrade": "tsx scripts/upgrade.ts",
 		"lint:templates": "tsx scripts/lint-templates.ts",
+		"pins:sync": "tsx scripts/pins-sync.ts",
 		"smoke": "tsx scripts/smoke.ts",
 		"test": "tsx --test tests/**/*.test.ts"
 	},

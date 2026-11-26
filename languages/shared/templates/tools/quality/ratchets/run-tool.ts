@@ -1,22 +1,23 @@
 /**
- * Shared entry scaffolding for tool-specific ratchets.
- * Collect findings → compare against committed baseline via compare.py → optional --update.
+ * Shared entry scaffolding for Node/TS tool-specific ratchets.
+ * Collect findings → compare in-process against committed baseline via compare.ts → optional --update.
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { type CompareResult, type Finding, reportFailure } from "./compare";
+import { readFileSync, writeFileSync } from "node:fs";
+import {
+	type BaselineFile,
+	type CompareResult,
+	compareFindings,
+	type Finding,
+	isCiEnv,
+	reportFailure,
+	rewriteBaseline,
+} from "./compare";
 
 export type CollectFindings = () => Finding[] | Promise<Finding[]>;
 
 function parseUpdateFlag(argv: string[]): boolean {
 	return argv.includes("--update");
-}
-
-function comparePy(): string {
-	return join(process.cwd(), "tools/quality/ratchets/compare.py");
 }
 
 export async function runRatchetTool(options: {
@@ -29,58 +30,39 @@ export async function runRatchetTool(options: {
 }): Promise<void> {
 	const update = parseUpdateFlag(options.argv ?? process.argv.slice(2));
 	const findings = await options.collect();
-	const dir = mkdtempSync(join(tmpdir(), "quality-kit-ratchet-"));
-	const findingsPath = join(dir, "findings.json");
-	const resultPath = join(dir, "result.json");
-	try {
-		writeFileSync(
-			findingsPath,
-			`${JSON.stringify({ findings }, null, "\t")}\n`,
-		);
-		const args = [
-			comparePy(),
-			"--baseline",
-			options.baselinePath,
-			"--findings",
-			findingsPath,
-		];
-		if (update) args.push("--update");
-		else args.push("--result-json", resultPath);
+	const baseline = JSON.parse(
+		readFileSync(options.baselinePath, "utf8"),
+	) as BaselineFile;
 
-		const res = spawnSync("python3", args, {
-			encoding: "utf8",
-			cwd: process.cwd(),
-		});
-		if (res.stdout) process.stdout.write(res.stdout);
-		if (res.stderr) process.stderr.write(res.stderr);
-
-		if (update) {
-			process.exit(res.status ?? 1);
-		}
-
-		if ((res.status ?? 1) === 0) {
-			console.log(
-				`${options.name} ratchet OK (${findings.length} findings match baseline).`,
+	if (update) {
+		if (isCiEnv()) {
+			console.error(
+				"Refusing baseline --update under CI=true. Baseline growth is a conscious human act.",
 			);
-			process.exit(0);
+			process.exit(2);
 		}
-
-		let result: CompareResult = {
-			ok: false,
-			novel: [],
-			stale: [],
-			regressions: [],
-		};
-		try {
-			result = JSON.parse(readFileSync(resultPath, "utf8")) as CompareResult;
-		} catch {
-			/* Python already printed; keep empty structured result */
-		}
-		console.error(`${options.name} ratchet failed:`);
-		reportFailure(result);
-		options.onFailure?.(result);
-		process.exit(res.status ?? 1);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
+		const next = rewriteBaseline(baseline, findings);
+		writeFileSync(
+			options.baselinePath,
+			`${JSON.stringify(next, null, "\t")}\n`,
+			"utf8",
+		);
+		console.log(
+			`Updated baseline ${options.baselinePath} (${next.findings.length} findings).`,
+		);
+		process.exit(0);
 	}
+
+	const result = compareFindings(baseline, findings);
+	if (result.ok) {
+		console.log(
+			`${options.name} ratchet OK (${findings.length} findings match baseline).`,
+		);
+		process.exit(0);
+	}
+
+	console.error(`${options.name} ratchet failed:`);
+	reportFailure(result);
+	options.onFailure?.(result);
+	process.exit(1);
 }

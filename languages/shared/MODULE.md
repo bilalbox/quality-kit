@@ -19,7 +19,7 @@ Shared Placements carry `shared: true`, resolve their template here (`templatePa
 | `tools/quality/check-baseline-growth.sh` | owned |
 | `tools/quality/run-vuln-scan.sh` | owned |
 | `tools/quality/run-coverage-ratchet.sh` | owned |
-| `tools/quality/ratchets/*` (compare.py, run-tool.ts, fixtures, contract test) | owned |
+| `tools/quality/ratchets/*` (`compare.py`, `compare.ts`, `run-tool.ts`) | owned |
 | `baselines/coverage.json` | seed |
 
 Each Host adds its own **Pack allowlist**, `.betterleaks.d/<pack>.toml` (owned), from its own templates.
@@ -40,25 +40,23 @@ Betterleaks **v1** (pin 1.x until v2 is stable), offline detection only (no `--v
 
 Hosts call it from: js-ts `pnpm lint:secrets` (`.husky/pre-commit` passes `--staged`, `gate:fast` runs it); python / dart / kotlin-android `lefthook.yml` (`--staged`), `gate.sh`, `make secrets`.
 
-**CI range decision:** the wrapper reads GitHub Actions' `GITHUB_BASE_REF` (the PR base branch name) and scans `origin/$GITHUB_BASE_REF..HEAD`. Every Host `ci.yml` sets `actions/checkout` `fetch-depth: 0` so that remote-tracking base ref exists. No hard-coded `main`. `workflow_dispatch` (no base ref) falls back to a full `git` scan. Allowlist path patterns apply in **both** `dir` and `git`/`--staged` modes on Betterleaks 1.9.0 (verified), so files that must fail when committed (`.env`, keystores, signing props, test sources) must not be allowlisted at all.
+See [ADR-0002](../../docs/adr/0002-shared-layer-security-and-installers.md) for CI range, config concatenation, checksum-pinning, and osv-scanner policy rationale.
 
 ### Config and allowlists
 
-Betterleaks takes one config file. `[extend]` cannot combine `useDefault = true` with `path`, and `[allowlist]` cannot be mixed with `[[allowlists]]` (both verified on 1.9.0). So the wrapper builds the config at scan time: `.betterleaks.toml`, then every `.betterleaks.d/*.toml` in name order, concatenated into a temp file passed with `-c`.
+`run-secret-scan.sh` concatenates `.betterleaks.toml` followed by `.betterleaks.d/*.toml` into a temp config at scan time:
 
-- `.betterleaks.toml` (shared): `useDefault = true` plus fixtures and apply's `.quality-kit.lock.json` (path-keyed sha256 hashes trip `generic-api-key` on the `run-secret-scan.sh` entry). No `tests?/` glob (it hid Android `src/test/` and every test dir), no `.env` / signing-file skips, and no project-specific `[[rules]]` (Pack rules like js-ts `retell-key-prefix` live in `.betterleaks.d/`).
-- `.betterleaks.d/<pack>.toml` (one per selected Host): that Pack's extra entries. Additive only: an allowlist entry can only skip more paths, never re-enable one the shared config skips. Packs do not allowlist test sources, `.env`, `*.jks` / `*.keystore`, or `key.properties` — committing those with a leak must fail.
-- Every `.betterleaks.d/*.toml` holds only `[[allowlists]]` / `[[rules]]` tables. A top-level key would attach to the previous file's last table, and `[extend]` / `[allowlist]` clash with the shared config. A test enforces this for the kit's own files.
-- Target-specific entries go in a new file such as `.betterleaks.d/local.toml`; audit does not track it, and the kit files stay matching.
-- `.betterleaksignore` (seed) holds fingerprints of acknowledged legacy leaks or fixtures, passed with `-i`.
+- `.betterleaks.toml` (shared): `useDefault = true` plus fixtures and `.quality-kit.lock.json`. Never allowlists test sources, `.env`, or signing files.
+- `.betterleaks.d/<pack>.toml` (one per selected Host): additive-only `[[allowlists]]` / `[[rules]]` array tables.
+- Target-specific entries go in `.betterleaks.d/local.toml` (untracked by audit).
+- `.betterleaksignore` (seed): acknowledged legacy fingerprints, passed with `-i`.
 
 ### Install
 
-- **CI**: each Host's workflow job (single-Host template or a job inside the composed multi-Host workflow) checks out with `fetch-depth: 0`, then runs `./.github/actions/setup-betterleaks`. It runs `install-betterleaks.sh` and adds `~/.local/bin` to `PATH`. The Host `setup-*` actions no longer install Betterleaks.
-- **Linux (local)**: `./tools/quality/install-betterleaks.sh [DEST]` (default `~/.local/bin`).
-- **macOS**: `brew install --cask betterleaks/tap/betterleaks@1` (gives `betterleaks-v1`).
-
-`install-betterleaks.sh` downloads the Linux x64/arm64 release archive and refuses it (exit 1, nothing installed) unless its SHA-256 matches the hash pinned in the script. Decision: pin the hashes in the script instead of fetching the release's `checksums.txt` at install time, so a replaced release asset (and its checksum file) is still caught. Bump: change `betterleaks` in `pins.json` (version + both `linux_*` hashes from that release's `checksums.txt`) and the matching literals in `install-betterleaks.sh` / this table.
+- **CI**: `./.github/actions/setup-betterleaks` (requires `actions/checkout` `fetch-depth: 0`).
+- **Linux (local)**: `./tools/quality/install-betterleaks.sh [DEST]` (default `~/.local/bin`, SHA-256 verified).
+- **macOS**: `brew install --cask betterleaks/tap/betterleaks@1` (`betterleaks-v1`).
+- **Bump**: edit `betterleaks` in `pins.json` and run `./qk pins-sync`.
 
 ## Baseline growth
 
@@ -78,18 +76,12 @@ osv-scanner **v2.7.0**, covers pnpm / npm, Pub, Gradle, and uv lockfiles (and ot
 
 Hosts call it from: js-ts `pnpm lint:vulns` (on `pnpm gate`); python / dart / kotlin-android `gate.sh full` (and `make vulns`).
 
-### Decisions
+### Ignores & install
 
-- **Offline**: online by default (needs the OSV DB). Do not pass `--offline` / `--offline-vulnerabilities`. A network failure fails the gate; cache an offline DB only if a Target deliberately opts in via extra args.
-- **Severity**: no kit-side threshold. Whatever osv-scanner reports as a finding fails the gate (its own filtering of unimportant / uncalled findings stands; pass `--all-vulns` only via extra args if a Target wants stricter).
-- **Ignores**: seed `osv-scanner.toml` (`[[IgnoredVulns]]`). Upstream allows a missing `reason`; the wrapper **requires** both `id` and a non-empty `reason` before scanning. Audit treats the file as seed (presence / parse, not content). Added ignore ids also fail the baseline-growth CI check (see above).
-
-### Install
-
-- **CI**: each Host `ci.yml` runs `./.github/actions/setup-osv-scanner` next to `setup-betterleaks`. It runs `install-osv-scanner.sh` and adds `~/.local/bin` to `PATH`.
-- **Linux (local)**: `./tools/quality/install-osv-scanner.sh [DEST]` (default `~/.local/bin`).
-
-`install-osv-scanner.sh` downloads the Linux amd64/arm64 release binary and refuses it (exit 1, nothing installed) unless its SHA-256 matches the hash pinned in the script (same decision as Betterleaks: pin hashes in the script, do not trust a fetched `osv-scanner_SHA256SUMS` alone). Bump: change `osvScanner` in `pins.json` (version + both `linux_*` hashes from that release's `osv-scanner_SHA256SUMS`) and the matching literals in `install-osv-scanner.sh` / this table.
+- **Ignores**: seed `osv-scanner.toml` (`[[IgnoredVulns]]`) — every entry requires both `id` and non-empty `reason`; new IDs fail `check-baseline-growth.sh`.
+- **CI**: `./.github/actions/setup-osv-scanner`.
+- **Linux (local)**: `./tools/quality/install-osv-scanner.sh [DEST]` (default `~/.local/bin`, SHA-256 verified).
+- **Bump**: edit `osvScanner` in `pins.json` and run `./qk pins-sync`.
 
 ## Pins
 

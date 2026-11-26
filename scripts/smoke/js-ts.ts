@@ -59,8 +59,5 @@ export const jsTsSmoke: HostSmoke = {
 			}
 		}
 	},
-	gate: [
-		["pnpm", "gate"],
-		["pnpm", "test:ratchets"],
-	],
+	gate: [["pnpm", "gate"]],
 };
