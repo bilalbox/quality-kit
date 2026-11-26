@@ -4,7 +4,7 @@ Shared across language packs. Pack-specific tools and gotchas live in `languages
 
 ## Ratchet contract
 
-Shared compare CLI: `tools/quality/ratchets/compare.py` (language-neutral; js-ts tool runners call it via `tools/quality/ratchets/run-tool.ts`). Contract tests: `tools/quality/ratchets/ratchet-contract.test.sh`.
+Shared compare: `tools/quality/ratchets/compare.ts` (native Node/TS library + CLI; `js-ts` tool runners call it in-process via `tools/quality/ratchets/run-tool.ts` with zero `python3` dependency) and `tools/quality/ratchets/compare.py` (for bash Hosts such as `run-coverage-ratchet.sh`). Both implementations are verified for 100% parity in `tests/ratchet-contract.test.ts` (kit tests, never copied into Targets).
 
 - **Novelty** — finding ID absent from baseline → fail
 - **Stale prune** — baseline row no longer reproduces → fail
@@ -18,7 +18,7 @@ Finding ID shape is pack-specific (js-ts complexity / Biome IDs; coverage uses p
 
 ### Coverage ratchet
 
-Every Host's **full** gate runs `tools/quality/run-coverage-ratchet.sh`, which calls Host `tools/quality/<pack>/collect-coverage.sh` then the shared compare against seed `baselines/coverage.json`:
+Every Host's **full** gate runs `tools/quality/run-coverage-ratchet.sh --pack <id>`, which runs only that Host's `tools/quality/<id>/collect-coverage.sh` and compares/updates only that Pack's rows in `baselines/coverage.json` (namespaced `<pack>:<module>` in multi-Host Targets; backwards-compatible with unprefixed IDs in single-Host Targets). Without `--pack`, it runs all present collectors once.
 
 ```json
 { "version": 1, "worseWhen": "lower", "floor": 80, "findings": [] }
@@ -130,7 +130,7 @@ All three non-current states are gaps: an owned file must match the template, an
 
 ### upgrade
 
-`pnpm run upgrade -- --target <repo> [--packs a,b] [--python] [--dry-run]` (kit code: `scripts/upgrade.ts`). Use `pnpm run`: bare `pnpm upgrade` is pnpm's builtin alias for `pnpm update` and never reaches the script (same reason as `pnpm run audit`).
+`./qk upgrade --target <repo> [--packs a,b] [--python] [--dry-run]` (kit code: `scripts/upgrade.ts`; `pnpm run upgrade -- …` remains as an alias — never bare `pnpm upgrade`, which is a pnpm builtin).
 
 - Builds the same Desired state as audit and refuses colliding selections (exit `2`).
 - Refuses (exit `2`, nothing written) when the lock file is missing or unreadable: without recorded hashes nothing can be judged stale. Run apply first.
@@ -185,7 +185,7 @@ Principles:
 
 ## Pins
 
-`pins.json` at the kit root is the single source for every pinned tool version across Packs (and kit CI linters). Templates, MODULE.md Pins tables, and REFERENCE keep version literals so concurrent Pack work stays merge-friendly; `tests/pins.test.ts` fails when any scanned literal drifts from `pins.json` (`scripts/pins.ts` `pinDrift()`). Bump: edit `pins.json`, update every matching literal (the test lists the miss), commit together.
+`pins.json` at the kit root is the single source for every pinned tool version across Packs (and kit CI linters). Templates, MODULE.md Pins tables, and REFERENCE keep version literals so concurrent Pack work stays merge-friendly; `tests/pins.test.ts` fails when any scanned literal drifts from `pins.json` (`scripts/pins.ts` `pinDrift()`). Bump: edit `pins.json`, run `./qk pins-sync` (`pnpm pins:sync`) to update every tracked site and installer SHA-256 block deterministically, and commit together.
 
 **js-ts `package.devDependencies.json`:** `@biomejs/biome` is an **exact** pin (a caret pulled 2.6.4 and broke the gate via schema mismatch / JSON reporter churn). Other Target devDependencies (`husky`, `lint-staged`, `rev-dep`, `tsx`, `typescript`) keep **caret** ranges; `pins.json` records the floor and the range policy. Checksums (Betterleaks per-arch, shellcheck, actionlint) live next to their versions in `pins.json` and in the install/CI scripts.
 

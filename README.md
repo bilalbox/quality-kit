@@ -6,15 +6,18 @@ Copy-in templates and a skill for shared quality gates by language pack: JS/TS (
 
 ```bash
 pnpm install
-pnpm run audit -- --target ~/mycode/<repo>
-pnpm apply -- --target ~/mycode/<repo>
-pnpm apply -- --target ~/mycode/<repo> --packs js-ts,python
-pnpm apply -- --target ~/mycode/<repo> --packs dart
-pnpm apply -- --target ~/mycode/<repo> --packs kotlin-android
-pnpm run upgrade -- --target ~/mycode/<repo> [--dry-run]
+./qk audit --target ~/mycode/<repo>
+./qk apply --target ~/mycode/<repo>
+./qk apply --target ~/mycode/<repo> --packs js-ts,python
+./qk apply --target ~/mycode/<repo> --packs dart
+./qk apply --target ~/mycode/<repo> --packs kotlin-android
+./qk upgrade --target ~/mycode/<repo> [--dry-run]
+./qk pins-sync
 ```
 
-`upgrade` replaces owned files left untouched since apply with the current templates and lists customized ones to merge by hand. Run it (and `audit`) via `pnpm run`: `pnpm upgrade` and `pnpm audit` are pnpm builtins that shadow the scripts.
+`./qk` is the single CLI entrypoint (`audit`, `apply`, `upgrade`, `smoke`, `lint-templates`, `pins-sync`; `adopt` reserved). It forwards flags directly without `--` and avoids `pnpm audit` / `pnpm upgrade` builtin shadowing. Existing `package.json` scripts remain as aliases.
+
+`upgrade` replaces owned files left untouched since apply with the current templates and lists customized ones to merge by hand.
 
 Packs are detected from the target, or set with `--packs`. `--python` force-adds the python Pack (Host alone, or Fragment onto js-ts).
 
@@ -39,6 +42,8 @@ When adding or renaming the skill, or moving the repo, update both links. Shared
 - `languages/kotlin-android/templates/build-logic/quality/` — Gradle convention plugins (`quality-kit.root`, `quality-kit.android`) copied into the Target
 - `scripts/packs/` — Pack adapters (detect + Contribution)
 - `scripts/desired-state.ts` — Desired state build + diff
+- `qk` / `scripts/qk.ts` — single CLI entrypoint (`audit`, `apply`, `upgrade`, `smoke`, `lint-templates`, `pins-sync`)
 - `scripts/audit.ts` / `scripts/apply.ts` / `scripts/upgrade.ts` — thin adapters over Desired state
-- `scripts/lint-templates.ts` — `pnpm lint:templates`: shellcheck + actionlint over templates (kit CI; see REFERENCE.md "Kit CI")
+- `scripts/lint-templates.ts` — `./qk lint-templates` (`pnpm lint:templates`): shellcheck + actionlint over templates (kit CI; see REFERENCE.md "Kit CI")
+- `docs/adr/` — architecture decision records
 - `GLOSSARY.md` — domain terms (Pack, Desired state, Target, …)

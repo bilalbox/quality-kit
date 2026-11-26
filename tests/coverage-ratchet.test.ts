@@ -1,21 +1,30 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { desiredState } from "../scripts/desired-state";
-import { languagesRoot } from "../scripts/kit-fs";
+import { kitRoot, languagesRoot } from "../scripts/kit-fs";
 import type { PackId } from "../scripts/packs";
 
 const COMPARE = join(
 	languagesRoot,
 	"shared/templates/tools/quality/ratchets/compare.py",
 );
-const FIXTURES = join(
+const RUNNER = join(
 	languagesRoot,
-	"shared/templates/tools/quality/ratchets/fixtures",
+	"shared/templates/tools/quality/run-coverage-ratchet.sh",
 );
+const FIXTURES = join(kitRoot, "tests/fixtures/ratchets");
 
 const HOSTS = [
 	"js-ts",
@@ -94,4 +103,146 @@ test("coverage-ratchet: shared runner globs tools/quality/*/collect-coverage.sh"
 		encoding: "utf8",
 	}).stdout;
 	assert.match(text, /tools\/quality\/\*\/collect-coverage\.sh/);
+});
+
+function setupCoverageTarget(
+	collectors: Record<string, { score: number; marker?: string }>,
+	baseline: object,
+): string {
+	const dir = mkdtempSync(join(tmpdir(), "qk-cov-multi-"));
+	mkdirSync(join(dir, "tools/quality/ratchets"), { recursive: true });
+	mkdirSync(join(dir, "baselines"), { recursive: true });
+	copyFileSync(COMPARE, join(dir, "tools/quality/ratchets/compare.py"));
+	copyFileSync(RUNNER, join(dir, "tools/quality/run-coverage-ratchet.sh"));
+	chmodSync(join(dir, "tools/quality/run-coverage-ratchet.sh"), 0o755);
+	writeFileSync(
+		join(dir, "baselines/coverage.json"),
+		`${JSON.stringify(baseline, null, "\t")}\n`,
+	);
+	for (const [pack, cfg] of Object.entries(collectors)) {
+		const pdir = join(dir, "tools/quality", pack);
+		mkdirSync(pdir, { recursive: true });
+		const script = join(pdir, "collect-coverage.sh");
+		const touch = cfg.marker ? `touch "${join(dir, cfg.marker)}"\n` : "";
+		writeFileSync(
+			script,
+			`#!/usr/bin/env bash\nset -euo pipefail\n${touch}printf '{"findings":[{"id":".","score":${cfg.score}}]}\n'\n`,
+		);
+		chmodSync(script, 0o755);
+	}
+	return dir;
+}
+
+function runRunner(dir: string, args: string[]) {
+	const env = { ...process.env };
+	delete env.CI;
+	const res = spawnSync("bash", [join(dir, "tools/quality/run-coverage-ratchet.sh"), ...args], {
+		cwd: dir,
+		encoding: "utf8",
+		env,
+	});
+	return { status: res.status ?? 1, output: `${res.stdout}${res.stderr}` };
+}
+
+test("coverage-ratchet: --pack scopes collector execution, check, and --update in multi-Host Target", () => {
+	const dir = setupCoverageTarget(
+		{
+			"js-ts": { score: 85, marker: "ran-js" },
+			dart: { score: 90, marker: "ran-dart" },
+		},
+		{ version: 1, worseWhen: "lower", floor: 80, findings: [] },
+	);
+
+	// 1. Update js-ts only: runs js-ts collector only, writes js-ts:.
+	const updJs = runRunner(dir, ["--pack", "js-ts", "--update"]);
+	assert.equal(updJs.status, 0, updJs.output);
+	assert.ok(existsSync(join(dir, "ran-js")), "js-ts collector should run");
+	assert.ok(!existsSync(join(dir, "ran-dart")), "dart collector should NOT run");
+
+	// Annotate js-ts:. with a custom note so we verify dart --update preserves it.
+	const b1 = JSON.parse(
+		readFileSync(join(dir, "baselines/coverage.json"), "utf8"),
+	) as { findings: Array<{ id: string; score: number; note?: string }> };
+	assert.deepEqual(
+		b1.findings.map((f) => f.id),
+		["js-ts:."],
+	);
+	b1.findings[0]!.note = "js-ts custom note";
+	writeFileSync(
+		join(dir, "baselines/coverage.json"),
+		`${JSON.stringify(b1, null, "\t")}\n`,
+	);
+
+	// 2. Update dart only: preserves js-ts:. untouched and adds dart:.
+	const updDart = runRunner(dir, ["--pack", "dart", "--update"]);
+	assert.equal(updDart.status, 0, updDart.output);
+	assert.ok(existsSync(join(dir, "ran-dart")), "dart collector should run");
+	const b2 = JSON.parse(
+		readFileSync(join(dir, "baselines/coverage.json"), "utf8"),
+	) as { findings: Array<{ id: string; score: number; note?: string }> };
+	assert.deepEqual(
+		b2.findings.map((f) => [f.id, f.score]),
+		[
+			["dart:.", 90],
+			["js-ts:.", 85],
+		],
+	);
+	assert.equal(
+		b2.findings.find((f) => f.id === "js-ts:.")?.note,
+		"js-ts custom note",
+	);
+
+	// 3. Check --pack js-ts alone succeeds without failing stale on dart:.
+	const checkJs = runRunner(dir, ["--pack", "js-ts"]);
+	assert.equal(checkJs.status, 0, checkJs.output);
+
+	// 4. Without --pack runs all collectors and succeeds against shared baseline.
+	const checkAll = runRunner(dir, []);
+	assert.equal(checkAll.status, 0, checkAll.output);
+});
+
+test("coverage-ratchet: single-Host Target remains backwards-compatible with unprefixed IDs", () => {
+	const dir = setupCoverageTarget(
+		{ "js-ts": { score: 86 } },
+		{
+			version: 1,
+			worseWhen: "lower",
+			floor: 80,
+			findings: [{ id: ".", score: 85, note: "legacy" }],
+		},
+	);
+	const check = runRunner(dir, ["--pack", "js-ts"]);
+	assert.equal(check.status, 0, check.output);
+
+	const upd = runRunner(dir, ["--pack", "js-ts", "--update"]);
+	assert.equal(upd.status, 0, upd.output);
+	const updated = JSON.parse(
+		readFileSync(join(dir, "baselines/coverage.json"), "utf8"),
+	) as { findings: Array<{ id: string; score: number }> };
+	assert.deepEqual(
+		updated.findings.map((f) => [f.id, f.score]),
+		[[".", 86]],
+	);
+});
+
+test("coverage-ratchet: each Host gate invokes run-coverage-ratchet.sh with --pack <id>", () => {
+	const jsScripts = JSON.parse(
+		readFileSync(
+			join(languagesRoot, "js-ts/templates/package.scripts.json"),
+			"utf8",
+		),
+	) as Record<string, string>;
+	assert.match(jsScripts["lint:coverage"] ?? "", /run-coverage-ratchet\.sh --pack js-ts/);
+
+	for (const host of ["python", "dart", "kotlin-android"] as const) {
+		const gate = readFileSync(
+			join(languagesRoot, `${host}/templates/tools/quality/${host}/gate.sh`),
+			"utf8",
+		);
+		assert.match(
+			gate,
+			new RegExp(`run-coverage-ratchet\\.sh"\\s+--pack\\s+${host}`),
+			`${host} gate.sh must pass --pack ${host}`,
+		);
+	}
 });

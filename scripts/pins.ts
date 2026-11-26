@@ -3,7 +3,7 @@
  * Templates and docs keep version literals; bump pins.json and every site
  * together — `pinDrift()` fails when they diverge.
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { kitRoot } from "./kit-fs";
 
@@ -67,18 +67,16 @@ export type Pins = {
 
 export type PinDrift = { file: string; detail: string };
 
-const PINS_PATH = join(kitRoot, "pins.json");
-
-export function loadPins(): Pins {
-	return JSON.parse(readFileSync(PINS_PATH, "utf8")) as Pins;
+export function loadPins(root: string = kitRoot): Pins {
+	return JSON.parse(readFileSync(join(root, "pins.json"), "utf8")) as Pins;
 }
 
-function read(rel: string): string {
-	return readFileSync(join(kitRoot, rel), "utf8");
+function read(rel: string, root: string = kitRoot): string {
+	return readFileSync(join(root, rel), "utf8");
 }
 
-function relOf(abs: string): string {
-	return relative(kitRoot, abs).split("\\").join("/");
+function relOf(abs: string, root: string = kitRoot): string {
+	return relative(root, abs).split("\\").join("/");
 }
 
 /** One expected capture in a file; `pattern` must have a single capture group. */
@@ -491,10 +489,10 @@ function sitesFor(pins: Pins): Site[] {
 	];
 }
 
-function checkSite(site: Site): PinDrift | null {
+function checkSite(site: Site, root: string): PinDrift | null {
 	let text: string;
 	try {
-		text = read(site.file);
+		text = read(site.file, root);
 	} catch {
 		return { file: site.file, detail: `missing file for ${site.label}` };
 	}
@@ -686,22 +684,10 @@ const SCAN_ROOTS = [
 	".github/workflows",
 ];
 
-/**
- * Drift between `pins.json` and version literals in templates/docs.
- * Empty array means in sync.
- */
-export function pinDrift(): PinDrift[] {
-	const pins = loadPins();
-	const drift: PinDrift[] = [];
-
-	for (const site of sitesFor(pins)) {
-		const d = checkSite(site);
-		if (d) drift.push(d);
-	}
-
+function collectScanFiles(root: string): string[] {
 	const files: string[] = [];
-	for (const root of SCAN_ROOTS) {
-		const abs = join(kitRoot, root);
+	for (const entry of SCAN_ROOTS) {
+		const abs = join(root, entry);
 		try {
 			const st = statSync(abs);
 			if (st.isDirectory()) walkFiles(abs, files);
@@ -710,9 +696,26 @@ export function pinDrift(): PinDrift[] {
 			/* optional doc */
 		}
 	}
+	return files;
+}
+
+/**
+ * Drift between `pins.json` and version literals in templates/docs.
+ * Empty array means in sync.
+ */
+export function pinDrift(root: string = kitRoot): PinDrift[] {
+	const pins = loadPins(root);
+	const drift: PinDrift[] = [];
+
+	for (const site of sitesFor(pins)) {
+		const d = checkSite(site, root);
+		if (d) drift.push(d);
+	}
+
+	const files = collectScanFiles(root);
 
 	for (const abs of files) {
-		const file = relOf(abs);
+		const file = relOf(abs, root);
 		// Mock binaries in tests intentionally hard-code a Betterleaks version.
 		if (file.startsWith("tests/")) continue;
 		const text = readFileSync(abs, "utf8");
@@ -733,6 +736,7 @@ export function pinDrift(): PinDrift[] {
 	// Betterleaks sha256 assignments in the installer.
 	const installer = read(
 		"languages/shared/templates/tools/quality/install-betterleaks.sh",
+		root,
 	);
 	const shaHits = [
 		...installer.matchAll(
@@ -754,6 +758,7 @@ export function pinDrift(): PinDrift[] {
 
 	const osvInstaller = read(
 		"languages/shared/templates/tools/quality/install-osv-scanner.sh",
+		root,
 	);
 	const osvShaHits = [
 		...osvInstaller.matchAll(
@@ -774,6 +779,112 @@ export function pinDrift(): PinDrift[] {
 	}
 
 	return dedupe(drift);
+}
+
+function replaceSiteInText(text: string, site: Site): string {
+	const flags = site.pattern.flags.includes("d")
+		? site.pattern.flags
+		: `${site.pattern.flags}d`;
+	const re = new RegExp(site.pattern.source, flags);
+	const m = re.exec(text);
+	if (!m || !m.indices) return text;
+	const groupCount = m.length - 1;
+	const replacements =
+		groupCount > 1 ? site.expected.split(" / ") : [site.expected];
+	if (replacements.length !== groupCount) return text;
+
+	let out = text;
+	for (let i = groupCount; i >= 1; i--) {
+		const span = m.indices[i];
+		if (!span) continue;
+		const [start, end] = span;
+		out = `${out.slice(0, start)}${replacements[i - 1]}${out.slice(end)}`;
+	}
+	return out;
+}
+
+function replaceScanRuleInText(
+	text: string,
+	pattern: RegExp,
+	expected: string,
+): string {
+	const flags = pattern.flags.includes("d")
+		? pattern.flags
+		: `${pattern.flags}d`;
+	const re = new RegExp(pattern.source, flags);
+	const spans: Array<[number, number]> = [];
+	for (const m of text.matchAll(re)) {
+		const span = m.indices?.[1];
+		if (span && m[1] !== expected) spans.push(span);
+	}
+	if (spans.length === 0) return text;
+	let out = text;
+	for (let i = spans.length - 1; i >= 0; i--) {
+		const [start, end] = spans[i]!;
+		out = `${out.slice(0, start)}${expected}${out.slice(end)}`;
+	}
+	return out;
+}
+
+/**
+ * Update every declared site in `sitesFor(pins)`, every `scanRules(pins)` hit,
+ * and `package.devDependencies.json` directly from `pins.json`.
+ */
+export function syncPins(root: string = kitRoot): { updated: string[] } {
+	const pins = loadPins(root);
+	const originals = new Map<string, string>();
+	const buffers = new Map<string, string>();
+
+	const loadBuf = (rel: string): string | null => {
+		if (buffers.has(rel)) return buffers.get(rel)!;
+		try {
+			const text = read(rel, root);
+			originals.set(rel, text);
+			buffers.set(rel, text);
+			return text;
+		} catch {
+			return null;
+		}
+	};
+
+	for (const site of sitesFor(pins)) {
+		const cur = loadBuf(site.file);
+		if (cur === null) continue;
+		buffers.set(site.file, replaceSiteInText(cur, site));
+	}
+
+	const devDepsRel = "languages/js-ts/templates/package.devDependencies.json";
+	const devDepsText = loadBuf(devDepsRel);
+	if (devDepsText !== null) {
+		const manifest = JSON.parse(devDepsText) as Record<string, string>;
+		for (const [name, spec] of Object.entries(pins.jsTsDevDependencies)) {
+			manifest[name] =
+				spec.range === "exact" ? spec.version : `^${spec.version}`;
+		}
+		buffers.set(devDepsRel, `${JSON.stringify(manifest, null, "\t")}\n`);
+	}
+
+	const rules = scanRules(pins);
+	for (const abs of collectScanFiles(root)) {
+		const rel = relOf(abs, root);
+		if (rel.startsWith("tests/")) continue;
+		let cur = loadBuf(rel);
+		if (cur === null) continue;
+		for (const rule of rules) {
+			cur = replaceScanRuleInText(cur, rule.pattern, rule.expected);
+		}
+		buffers.set(rel, cur);
+	}
+
+	const updated: string[] = [];
+	for (const [rel, next] of buffers.entries()) {
+		if (next !== originals.get(rel)) {
+			writeFileSync(join(root, rel), next, "utf8");
+			updated.push(rel);
+		}
+	}
+	updated.sort();
+	return { updated };
 }
 
 function dedupe(drift: PinDrift[]): PinDrift[] {

@@ -24,7 +24,7 @@ step deps "${SCRIPT_DIR}/run-deps.sh"
 if [[ "${mode}" == "full" ]]; then
 	step vulns "${SCRIPT_DIR}/../run-vuln-scan.sh"
 	# Collector runs flutter test --coverage; replaces bare run-test.sh.
-	step coverage "${SCRIPT_DIR}/../run-coverage-ratchet.sh"
+	step coverage "${SCRIPT_DIR}/../run-coverage-ratchet.sh" --pack dart
 fi
 
 quality_gate_finish

@@ -83,18 +83,9 @@ Baselines (legacy only; never for new code): `<module>/detekt-baseline.xml` (`./
 
 ## Headless environments
 
-- `./tools/quality/kotlin-android/doctor.sh` checks the JDK (17+, 21 recommended), Android SDK + licenses, `compileSdk` platforms, tools, and Gradle wiring, and prints a fix command for each failure.
-- Test JVMs get `java.awt.headless=true` (Roborazzi draws diff labels with AWT) and `--add-opens java.base/jdk.internal.access` (Robolectric SDK 36 on JDK 17+).
-- `LD_LIBRARY_PATH` entries under `…/emulator/` are stripped for test JVMs: the emulator's bundled Qt `libfreetype` breaks AWT font loading (`X11FontManager` / `FT_Get_Transform`).
-- Robolectric downloads `android-all-instrumented` jars (~200 MB per SDK) into `~/.m2/repository/org/robolectric` on first run. Sandboxes without network need that directory pre-seeded; CI caches it.
-- Test JVMs: 2 GB heap, forks = min(`qualityKit.maxTestForks`, CPUs / 2) (plugin default 4; `gradle.quality.properties` sets 2).
-
-## Known upstream gaps
-
-- AGP 9.5: `./gradlew tasks` (eager realization) fails with "Compose Preview failed … unit tests are disabled for this variant", even without this pack. Gate tasks are unaffected.
-- dependency-analysis 3.20 warns that AGP 9.5 is untested; the analysis still runs.
-- detekt is pinned to **2.0.0-alpha.6**: compose-rules 0.6.3+ requires it for Kotlin 2.4 syntax (detekt 1.23.x stops at Kotlin 2.0).
-- Compose BOM 2026.09+ (Compose 1.12) needs `compileSdk` 37.
+- Run `./tools/quality/kotlin-android/doctor.sh` to verify JDK (17+, 21 recommended), Android SDK + licenses, `compileSdk` platforms, tools, and Gradle wiring.
+- Offline sandboxes need `~/.m2/repository/org/robolectric` pre-seeded; CI caches it.
+- See [ADR-0003](../../docs/adr/0003-kotlin-android-headless-and-upstream-constraints.md) for headless JVM/font flags and upstream AGP/detekt/Compose constraints.
 
 ## CI
 

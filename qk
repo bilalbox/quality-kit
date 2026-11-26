@@ -1,0 +1,7 @@
+#!/usr/bin/env sh
+set -eu
+DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+if [ -x "$DIR/node_modules/.bin/tsx" ]; then
+  exec "$DIR/node_modules/.bin/tsx" "$DIR/scripts/qk.ts" "$@"
+fi
+exec pnpm --dir "$DIR" exec tsx "$DIR/scripts/qk.ts" "$@"

@@ -20,19 +20,6 @@ const SHARED_FILES: Record<string, PlacementKindDecl> = {
 	"tools/quality/ratchets/compare.py": "owned",
 	"tools/quality/ratchets/compare.ts": "owned",
 	"tools/quality/ratchets/run-tool.ts": "owned",
-	"tools/quality/ratchets/ratchet-contract.test.sh": "owned",
-	"tools/quality/ratchets/fixtures/baseline-green.json": "owned",
-	"tools/quality/ratchets/fixtures/baseline-scored.json": "owned",
-	"tools/quality/ratchets/fixtures/baseline-stale.json": "owned",
-	"tools/quality/ratchets/fixtures/baseline-coverage.json": "owned",
-	"tools/quality/ratchets/fixtures/baseline-coverage-empty.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-green.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-novel.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-regression.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-stale.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-coverage-ok.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-coverage-drop.json": "owned",
-	"tools/quality/ratchets/fixtures/findings-coverage-below-floor.json": "owned",
 };
 
 /** The shared layer as Placements contributed by `host`. */

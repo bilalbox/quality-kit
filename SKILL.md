@@ -24,14 +24,14 @@ Do not apply or edit the Target until the user confirms adopt (or an explicit pa
 
 ```bash
 # From ~/mycode/quality-kit:
-pnpm run audit -- --target ~/mycode/<repo>
-pnpm apply -- --target ~/mycode/<repo>
-pnpm apply -- --target ~/mycode/<repo> --packs js-ts,python
-pnpm apply -- --target ~/mycode/<repo> --packs dart
-pnpm apply -- --target ~/mycode/<repo> --packs kotlin-android
-pnpm apply -- --target ~/mycode/<repo> --python   # force-add python Fragment
-pnpm apply -- --target ~/mycode/<repo> --agent-hooks   # opt-in Claude Code DoD hooks
-pnpm run upgrade -- --target ~/mycode/<repo> --dry-run   # `pnpm run`: bare `pnpm upgrade` is a pnpm builtin
+./qk audit --target ~/mycode/<repo>
+./qk apply --target ~/mycode/<repo>
+./qk apply --target ~/mycode/<repo> --packs js-ts,python
+./qk apply --target ~/mycode/<repo> --packs dart
+./qk apply --target ~/mycode/<repo> --packs kotlin-android
+./qk apply --target ~/mycode/<repo> --python   # force-add python Fragment
+./qk apply --target ~/mycode/<repo> --agent-hooks   # opt-in Claude Code DoD hooks
+./qk upgrade --target ~/mycode/<repo> --dry-run
 ```
 
 ### Pack selection
@@ -98,7 +98,7 @@ Common kotlin-android case: an existing `config/detekt/detekt.yml` — **merge**
 
 ### Audit
 
-1. `pnpm run audit -- --target <repo>` (read-only).
+1. `./qk audit --target <repo>` (read-only).
 2. Report packs (with host/fragment roles), file gaps by Placement kind (owned missing/stale/customized/drift, seed missing/invalid, merge-into unmerged), script gaps (js-ts), unwired Wiring probes with their printed fixes, orphan-Fragment warnings.
 3. Done when the report lists every gap; do not modify the Target.
 
@@ -106,7 +106,7 @@ Common kotlin-android case: an existing `config/detekt/detekt.yml` — **merge**
 
 1. Prefer a clean working tree; work on a branch. If WIP must stay, isolate quality-gate files in the adopt commit.
 2. Resolve packs (detect or `--packs`). Read each pack `MODULE.md`.
-3. `pnpm apply -- --target <repo>`. Never overwrites existing files. Commit the `.quality-kit.lock.json` it writes.
+3. `./qk apply --target <repo>`. Never overwrites existing files. Commit the `.quality-kit.lock.json` it writes.
 4. Follow each pack's post-apply steps (apply “Next” output = MODULE `## Post-apply`).
 5. Clear first-pass gate failures (format, analyze, secrets, deps, tests). If the repo has an adoption checklist issue, tick it; otherwise MODULE post-apply + green gate is enough.
 6. Merge `AGENTS.quality.md` into `AGENTS.md`.
@@ -115,28 +115,28 @@ Common kotlin-android case: an existing `config/detekt/detekt.yml` — **merge**
 #### Kotlin / Android (Jetpack Compose) happy path
 
 ```bash
-pnpm run audit -- --target ~/mycode/<repo> --packs kotlin-android
+./qk audit --target ~/mycode/<repo> --packs kotlin-android
 # branch, then:
-pnpm apply -- --target ~/mycode/<repo> --packs kotlin-android
+./qk apply --target ~/mycode/<repo> --packs kotlin-android
 # then follow the printed "Next" steps (languages/kotlin-android/MODULE.md Post-apply)
 ```
 
 #### Dart / Flutter happy path
 
 ```bash
-pnpm run audit -- --target ~/mycode/<repo> --packs dart
+./qk audit --target ~/mycode/<repo> --packs dart
 # branch, then:
-pnpm apply -- --target ~/mycode/<repo> --packs dart
+./qk apply --target ~/mycode/<repo> --packs dart
 # then follow the printed "Next" steps (languages/dart/MODULE.md Post-apply)
 ```
 
 ### Upgrade (after the kit's templates moved on)
 
 1. Requires a prior apply (the Target has `.quality-kit.lock.json`); otherwise run **Adopt** first. Prefer a clean working tree on a branch.
-2. `pnpm run upgrade -- --target <repo> --dry-run` (same `--packs` / `--python` as the apply). Use `pnpm run`: bare `pnpm upgrade` is pnpm's builtin `update` and ignores the script. Review the `would update` list.
-3. `pnpm run upgrade -- --target <repo>`. It overwrites only **stale** owned files (untouched since apply) and updates the lock file; it never touches customized or drift owned files, seeds, merge-into destinations, or `package.json`, and never creates files.
+2. `./qk upgrade --target <repo> --dry-run` (same `--packs` / `--python` as the apply). Review the `would update` list.
+3. `./qk upgrade --target <repo>`. It overwrites only **stale** owned files (untouched since apply) and updates the lock file; it never touches customized or drift owned files, seeds, merge-into destinations, or `package.json`, and never creates files.
 4. For each path under `## Merge by hand`, apply the Drift playbook (Keep / Merge / Replace). For paths under `## Missing`, run apply.
-5. Run `pnpm run audit -- --target <repo>`, then the Host gate; commit the updated files with `.quality-kit.lock.json`.
+5. Run `./qk audit --target <repo>`, then the Host gate; commit the updated files with `.quality-kit.lock.json`.
 6. Done when audit shows no stale owned files and every remaining customized/drift path was decided deliberately.
 
 ### New (greenfield)

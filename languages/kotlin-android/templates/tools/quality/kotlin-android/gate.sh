@@ -39,7 +39,7 @@ fi
 step gradle quality_gradle -q --continue "${task}"
 if [[ "${mode}" == "full" ]]; then
 	# Kover XML from qualityFull; ratchet replaces the old minLineCoverage floor.
-	step coverage "${SCRIPT_DIR}/../run-coverage-ratchet.sh"
+	step coverage "${SCRIPT_DIR}/../run-coverage-ratchet.sh" --pack kotlin-android
 fi
 
 if quality_gate_succeeded; then
