@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # quality-kit python gate.
-# Usage: ./tools/quality/python/gate.sh [fast|full]
+# Usage: ./tools/quality/python/gate.sh [fast|full] [--verbose]
 #   fast — format + lint + types + boundaries + deadcode + secrets
 #   full — fast + osv-scanner + coverage ratchet (default for CI / pre-push)
 # Every step runs even after a failure so one invocation reports everything
@@ -13,8 +13,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/../gate-lib.sh"
 
-mode="${1:-full}"
-quality_gate_require_mode
+mode=""
+quality_gate_parse_args "$@"
+quality_gate_require_mode "[fast|full] [--verbose]"
 
 echo "# gate:${mode}"
 step format "${SCRIPT_DIR}/run-format.sh"

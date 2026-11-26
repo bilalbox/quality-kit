@@ -47,10 +47,11 @@ function plantLeak(target: string, rel: string, body?: string): void {
 
 function scan(
 	target: string,
-	opts: { staged?: boolean; env?: NodeJS.ProcessEnv } = {},
+	opts: { staged?: boolean; verbose?: boolean; env?: NodeJS.ProcessEnv } = {},
 ) {
 	const args = [join(target, "tools/quality/run-secret-scan.sh")];
 	if (opts.staged) args.push("--staged");
+	if (opts.verbose) args.push("--verbose");
 	const res = spawnSync("bash", args, {
 		cwd: target,
 		encoding: "utf8",
@@ -209,4 +210,41 @@ test("secret scan: CI scans origin/<GITHUB_BASE_REF>..HEAD, not a hard-coded mai
 	const args = readFileSync(logFile, "utf8");
 	assert.match(args, /--log-opts=origin\/develop\.\.HEAD/);
 	assert.doesNotMatch(args, /origin\/main/);
+});
+
+test("secret scan: local run omits --verbose by default and passes it only on --verbose or QUALITY_GATE_VERBOSE=1", () => {
+	const target = appliedTarget("js-ts");
+	const logDefault = join(target, "bl-default.log");
+	const resDefault = scan(target, {
+		env: {
+			CI: "",
+			QUALITY_GATE_VERBOSE: "",
+			PATH: `${stubBetterleaks(logDefault)}:${process.env.PATH}`,
+		},
+	});
+	assert.equal(resDefault.status, 0, resDefault.output);
+	assert.doesNotMatch(readFileSync(logDefault, "utf8"), /--verbose/);
+
+	const logFlag = join(target, "bl-flag.log");
+	const resFlag = scan(target, {
+		verbose: true,
+		env: {
+			CI: "",
+			QUALITY_GATE_VERBOSE: "",
+			PATH: `${stubBetterleaks(logFlag)}:${process.env.PATH}`,
+		},
+	});
+	assert.equal(resFlag.status, 0, resFlag.output);
+	assert.match(readFileSync(logFlag, "utf8"), /--verbose/);
+
+	const logEnv = join(target, "bl-env.log");
+	const resEnv = scan(target, {
+		env: {
+			CI: "",
+			QUALITY_GATE_VERBOSE: "1",
+			PATH: `${stubBetterleaks(logEnv)}:${process.env.PATH}`,
+		},
+	});
+	assert.equal(resEnv.status, 0, resEnv.output);
+	assert.match(readFileSync(logEnv, "utf8"), /--verbose/);
 });

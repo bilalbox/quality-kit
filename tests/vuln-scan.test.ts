@@ -199,7 +199,7 @@ test("vuln scan: js-ts full gate invokes the shared vuln wrapper", () => {
 	);
 	assert.match(
 		gate,
-		/\[\[ "\$\{mode\}" == "full" \]\][\s\S]*step vulns pnpm lint:vulns/,
+		/\[\[ "\$\{mode\}" == "full" \]\][\s\S]*step vulns pnpm --silent lint:vulns/,
 	);
 	assert.doesNotMatch(scripts["gate:fast"] ?? "", /lint:vulns/);
 });
