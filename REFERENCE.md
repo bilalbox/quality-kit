@@ -71,7 +71,9 @@ Selected **Packs** (Host or Fragment — see `GLOSSARY.md`) each produce a **Con
 - **Next steps:** each Pack's Contribution carries `nextSteps`, read from the numbered list under `## Post-apply` in `languages/<pack>/MODULE.md` (one line per step). apply prints a "Next" block per selected Pack that declares steps, in Pack order, and nothing else. A Fragment prints its own block whether or not its Host is selected. Stub Packs (rust) declare none.
 - **audit** builds the same Desired state, diffs the Target via `diffAgainst` (mode ignored), labels packs as host/fragment (python role follows selection), groups file findings by Placement kind, runs each selected Pack's Wiring probes, and exits non-zero on gaps (file, `package.json` script, or wiring).
 - Template updates: audit shows drift on **owned** files only, split by the Lock file into **stale** and **customized**. **upgrade** (below) replaces only the stale ones; customized and drift files are merged by hand. Drift playbook (keep / merge / replace) lives in `SKILL.md`.
-- Packs: detect from target, or `--packs a,b`. `--python` adds the `python` pack. Python detect ignores helper-script dirs (`tool`, `tools`, `scripts`, …).
+- Packs: explicit `--packs a,b` wins; otherwise persisted `packs` in the Lock file (ignored when `--re-detect` is passed); otherwise detect from Target. `--python` appends the `python` pack if absent. Python detect ignores helper-script dirs (`tool`, `tools`, `scripts`, …).
+- Adoption profile: explicit `--profile greenfield|legacy` wins; otherwise persisted `profile` in the Lock file; otherwise `"legacy"`. Unknown values exit `2`.
+- Agent hooks: explicit `--agent-hooks` or `--no-agent-hooks` wins (passing both exits `2`); otherwise persisted `agentHooks` boolean in the Lock file; otherwise legacy fallback (`".claude/settings.json"` present in `lock.files`).
 
 ### Placement kinds
 
@@ -100,12 +102,15 @@ Files can all be present while nothing runs the gate. Each Pack's Contribution c
 
 ### Lock file
 
-apply writes `.quality-kit.lock.json` at the Target root on every run. Commit it with the Target. Kit code: `scripts/lock-file.ts`.
+apply and upgrade write `.quality-kit.lock.json` at the Target root on every run. Commit it with the Target. Kit code: `scripts/lock-file.ts`.
 
 ```json
 {
 	"version": 1,
 	"kitRevision": "04cd6938a51e8bfc338991257876d07f07f61fe8",
+	"packs": ["js-ts", "python"],
+	"profile": "legacy",
+	"agentHooks": true,
 	"files": {
 		"config/detekt/detekt.yml": "<sha256 hex>"
 	}
@@ -114,7 +119,11 @@ apply writes `.quality-kit.lock.json` at the Target root on every run. Commit it
 
 - `version`: always `1`. Any other value, or a file that does not parse, counts as unreadable.
 - `kitRevision`: `git rev-parse HEAD` of the kit checkout at the most recent apply or upgrade; `null` when the kit is not a git checkout. Informational: per-file hashes, not the revision, decide audit statuses.
+- `packs` (optional in pre-existing v1 Lock files): selected `PackId` array from the most recent apply or upgrade. When omitted on CLI (`--packs` not passed and `--re-detect` not passed), audit, apply, and upgrade reuse this non-empty list instead of re-running heuristic `detectPacks()`. Invalid types or unknown Pack ids make the Lock file `invalid`.
+- `profile` (optional in pre-existing v1 Lock files): Adoption profile (`"greenfield"` or `"legacy"`). Precedence: `--profile` → `lock.profile` → `"legacy"`. Invalid values make the Lock file `invalid`.
+- `agentHooks` (optional in pre-existing v1 Lock files): boolean recording whether Agent hooks were enabled. Precedence: `--agent-hooks` / `--no-agent-hooks` → `lock.agentHooks` → legacy fallback (`Object.hasOwn(lock.files, ".claude/settings.json")`). Non-boolean values make the Lock file `invalid`.
 - `files`: owned Placement `targetRel` (package-scoped paths included, e.g. `app/analysis_options.yaml`) → sha256 hex of the content the kit last wrote there, after CRLF→LF normalization. Keys sorted. Seed and merge-into Placements are never recorded.
+- **Backwards compatibility**: pre-existing `version: 1` Lock files without `packs`, `profile`, or `agentHooks` still parse as `present` and fall back to heuristic detection / `"legacy"` / `.claude/settings.json` presence until rewritten by apply or upgrade.
 - **Recording rule** (apply): for each owned Placement in this run's Desired state whose Target copy equals the current template, set its hash. Every other entry is kept as it was, including entries for Placements outside this run's selection. So a file apply copies is recorded; a file that already matched is recorded; a stale or customized file keeps its old hash; a file the Target brought itself (differing from the template at its first apply) is never recorded. An unreadable lock file is replaced.
 
 audit judges each owned file in this order:
@@ -130,11 +139,11 @@ All three non-current states are gaps: an owned file must match the template, an
 
 ### upgrade
 
-`pnpm run upgrade -- --target <repo> [--packs a,b] [--python] [--dry-run]` (kit code: `scripts/upgrade.ts`). Use `pnpm run`: bare `pnpm upgrade` is pnpm's builtin alias for `pnpm update` and never reaches the script (same reason as `pnpm run audit`).
+`pnpm run upgrade -- --target <repo> [--packs a,b] [--re-detect] [--python] [--profile greenfield|legacy] [--agent-hooks|--no-agent-hooks] [--dry-run]` (kit code: `scripts/upgrade.ts`). Use `pnpm run`: bare `pnpm upgrade` is pnpm's builtin alias for `pnpm update` and never reaches the script (same reason as `pnpm run audit`). Because `packs`, `profile`, and `agentHooks` are persisted in the Lock file, `upgrade` no longer requires repeating `--packs` or `--python` unless overriding the recorded selection or passing `--re-detect`.
 
 - Builds the same Desired state as audit and refuses colliding selections (exit `2`).
 - Refuses (exit `2`, nothing written) when the lock file is missing or unreadable: without recorded hashes nothing can be judged stale. Run apply first.
-- Overwrites **stale** owned files only, with the current template (executable bit restored), then rewrites the lock file with the apply Recording rule, so the updated files are recorded and `kitRevision` moves to the kit's HEAD.
+- Overwrites **stale** owned files only, with the current template (executable bit restored), then rewrites the lock file with the apply Recording rule, so the updated files, `packs`, `profile`, `agentHooks`, and `kitRevision` are recorded.
 - Never modifies **customized** or **drift** owned files, seeds, merge-into destinations, or `package.json`. Customized and drift files are listed under `## Merge by hand` with a pointer to the Drift playbook.
 - Never creates files: missing Placements are listed with a pointer to apply.
 - `--dry-run` prints the same report with `would update` and writes nothing (files and lock file untouched).

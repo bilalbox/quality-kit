@@ -45,8 +45,14 @@ export {
 } from "./desired-state";
 
 import type { DesiredState } from "./desired-state";
-import { readLock } from "./lock-file";
+import {
+	ADOPTION_PROFILES,
+	readLock,
+	type AdoptionProfile,
+} from "./lock-file";
 import { detectPacks, PACK_IDS, type PackId } from "./packs";
+
+export { ADOPTION_PROFILES, type AdoptionProfile } from "./lock-file";
 
 /** Exit 2 listing every colliding path when selected Packs overlap. */
 export function refuseCollisions(state: DesiredState): void {
@@ -70,13 +76,17 @@ export function resolveTarget(argv: string[]): string {
 		(a, i) =>
 			!a.startsWith("-") &&
 			argv[i - 1] !== "--target" &&
-			argv[i - 1] !== "--packs",
+			argv[i - 1] !== "--packs" &&
+			argv[i - 1] !== "--profile",
 	);
 	if (positional) return positional;
 	return process.cwd();
 }
 
-/** Parse --packs and --python from argv; merge with detection when --packs omitted. */
+/**
+ * Parse --packs, --re-detect, and --python from argv.
+ * Precedence: explicit --packs → persisted lock.packs (unless --re-detect) → detectPacks(target).
+ */
 export function resolvePacks(target: string, argv: string[]): PackId[] {
 	const packsIdx = argv.indexOf("--packs");
 	let packs: PackId[];
@@ -93,7 +103,16 @@ export function resolvePacks(target: string, argv: string[]): PackId[] {
 			if (!packs.includes(id as PackId)) packs.push(id as PackId);
 		}
 	} else {
-		packs = detectPacks(target);
+		const lock = argv.includes("--re-detect") ? null : readLock(target);
+		if (
+			lock?.state === "present" &&
+			lock.lock.packs &&
+			lock.lock.packs.length > 0
+		) {
+			packs = [...lock.lock.packs];
+		} else {
+			packs = detectPacks(target);
+		}
 	}
 	if (argv.includes("--python") && !packs.includes("python")) {
 		packs.push("python");
@@ -102,14 +121,52 @@ export function resolvePacks(target: string, argv: string[]): PackId[] {
 }
 
 /**
- * Opt-in agent hooks (#20): `--agent-hooks`, or retain when the lock already
- * records the Claude Code settings Placement from a prior apply.
+ * Parse --profile greenfield|legacy from argv.
+ * Precedence: explicit --profile → persisted lock.profile → "legacy" default.
+ */
+export function resolveProfile(
+	target: string,
+	argv: string[],
+): AdoptionProfile {
+	const idx = argv.indexOf("--profile");
+	if (idx !== -1) {
+		const value = argv[idx + 1];
+		if (!value || !(ADOPTION_PROFILES as readonly string[]).includes(value)) {
+			console.error(
+				`Unknown profile "${value ?? ""}". Valid: ${ADOPTION_PROFILES.join(", ")}`,
+			);
+			process.exit(2);
+		}
+		return value as AdoptionProfile;
+	}
+	const lock = readLock(target);
+	if (lock.state === "present" && lock.lock.profile) {
+		return lock.lock.profile;
+	}
+	return "legacy";
+}
+
+const DEFAULT_AGENT_HOOKS = false;
+
+/**
+ * Resolve Agent hooks state.
+ * Precedence: explicit --agent-hooks / --no-agent-hooks (mutually exclusive) →
+ * persisted lock.agentHooks → legacy fallback (`.claude/settings.json` in lock.files) →
+ * DEFAULT_AGENT_HOOKS.
  */
 export function resolveAgentHooks(target: string, argv: string[]): boolean {
-	if (argv.includes("--agent-hooks")) return true;
+	const enable = argv.includes("--agent-hooks");
+	const disable = argv.includes("--no-agent-hooks");
+	if (enable && disable) {
+		console.error("Cannot pass both --agent-hooks and --no-agent-hooks.");
+		process.exit(2);
+	}
+	if (enable) return true;
+	if (disable) return false;
 	const lock = readLock(target);
-	return (
-		lock.state === "present" &&
-		Object.hasOwn(lock.lock.files, ".claude/settings.json")
-	);
+	if (lock.state === "present") {
+		if (lock.lock.agentHooks !== undefined) return lock.lock.agentHooks;
+		return Object.hasOwn(lock.lock.files, ".claude/settings.json");
+	}
+	return DEFAULT_AGENT_HOOKS;
 }
