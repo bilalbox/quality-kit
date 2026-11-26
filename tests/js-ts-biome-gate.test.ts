@@ -332,3 +332,115 @@ test("js-ts legacy adopt: floating promises baseline per file and cannot grow", 
 		/src\/legacy\.ts\|lint\/nursery\/noFloatingPromises/,
 	);
 });
+
+test("js-ts ratchet stale failure hints recommend --prune / pnpm fix, never --update", () => {
+	const target = adoptedTarget();
+	writeFileSync(join(target, "src/clean.ts"), "export const ok = 1;\n");
+
+	// Stale Biome baseline entry.
+	writeFileSync(
+		join(target, "baselines/biome-diagnostics.json"),
+		`${JSON.stringify(
+			{
+				version: 1,
+				findings: [
+					{
+						id: "src/clean.ts|lint/suspicious/noExplicitAny",
+						score: 1,
+						note: "fixed",
+					},
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	const staleLint = pnpm(target, ["lint"]);
+	assert.equal(staleLint.status, 1, staleLint.output);
+	assert.match(staleLint.output, /--prune/);
+	assert.match(staleLint.output, /pnpm fix/);
+	assert.doesNotMatch(staleLint.output, /--update/);
+
+	// Stale complexity baseline entry.
+	writeFileSync(
+		join(target, "baselines/complexity.json"),
+		`${JSON.stringify(
+			{
+				version: 1,
+				findings: [
+					{
+						id: "src/clean.ts|oldComplexFn",
+						score: 20,
+						note: "fixed",
+					},
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	const staleComplexity = pnpm(target, ["lint:complexity"]);
+	assert.equal(staleComplexity.status, 1, staleComplexity.output);
+	assert.match(staleComplexity.output, /--prune/);
+	assert.match(staleComplexity.output, /pnpm fix/);
+	assert.doesNotMatch(staleComplexity.output, /--update/);
+});
+
+test("js-ts fix: resolving a baselined Biome diagnostic or complexity entry auto-prunes on pnpm fix", () => {
+	const target = adoptedTarget();
+	writeFileSync(join(target, "src/clean.ts"), "export const ok = 1;\n");
+
+	// Seed stale Biome and complexity baseline rows (simulating resolved legacy findings).
+	writeFileSync(
+		join(target, "baselines/biome-diagnostics.json"),
+		`${JSON.stringify(
+			{
+				version: 1,
+				findings: [
+					{
+						id: "src/clean.ts|lint/suspicious/noExplicitAny",
+						score: 1,
+						note: "resolved",
+					},
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	writeFileSync(
+		join(target, "baselines/complexity.json"),
+		`${JSON.stringify(
+			{
+				version: 1,
+				findings: [
+					{
+						id: "src/clean.ts|resolvedFn",
+						score: 19,
+						note: "resolved",
+					},
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+
+	const fix = pnpm(target, ["fix"]);
+	assert.equal(fix.status, 0, fix.output);
+
+	// Very next lint and lint:complexity pass in one turn with empty baselines.
+	const lint = pnpm(target, ["lint"]);
+	const complexity = pnpm(target, ["lint:complexity"]);
+	assert.equal(lint.status, 0, lint.output);
+	assert.equal(complexity.status, 0, complexity.output);
+
+	const biomeBase = JSON.parse(
+		readFileSync(join(target, "baselines/biome-diagnostics.json"), "utf8"),
+	) as { findings: unknown[] };
+	const complexityBase = JSON.parse(
+		readFileSync(join(target, "baselines/complexity.json"), "utf8"),
+	) as { findings: unknown[] };
+	assert.deepEqual(biomeBase.findings, []);
+	assert.deepEqual(complexityBase.findings, []);
+});

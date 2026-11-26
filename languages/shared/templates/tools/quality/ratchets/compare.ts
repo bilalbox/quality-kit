@@ -11,9 +11,11 @@
  * - floor (coverage): score below baseline.floor fails
  * - empty coverage baseline: only floor is enforced (adopt / greenfield)
  * - --update rewrites the baseline to current findings, refused when CI=true
+ * - --prune removes stale rows and tightens improved scores without adding novel
+ *   findings or loosening regressed scores, refused when CI=true
  *
  * CLI usage: tsx tools/quality/ratchets/compare.ts \
- *   --baseline <path> --findings <path> [--update] [--result-json <path>]
+ *   --baseline <path> --findings <path> [--update|--prune] [--result-json <path>]
  */
 
 import { readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -190,6 +192,62 @@ export function rewriteBaseline(
 	return out;
 }
 
+export type PruneResult = {
+	next: BaselineFile;
+	pruned: number;
+	tightened: number;
+	changed: boolean;
+};
+
+export function pruneBaseline(
+	previous: BaselineFile,
+	current: readonly Finding[],
+): PruneResult {
+	const direction = worseWhenOf(previous);
+	const currentById = new Map<string, Finding>();
+	for (const f of current) {
+		currentById.set(String(f.id), f);
+	}
+
+	const sortedPrev = [...(previous.findings ?? [])].sort((a, b) =>
+		lexCompare(String(a.id), String(b.id)),
+	);
+
+	let pruned = 0;
+	let tightened = 0;
+	const findings: BaselineFinding[] = [];
+
+	for (const prev of sortedPrev) {
+		const fid = String(prev.id);
+		const cur = currentById.get(fid);
+		if (!cur) {
+			pruned += 1;
+			continue;
+		}
+		const row: BaselineFinding = { ...prev, id: fid };
+		if (typeof prev.score === "number" && typeof cur.score === "number") {
+			if (
+				(direction === "higher" && cur.score < prev.score) ||
+				(direction === "lower" && cur.score > prev.score)
+			) {
+				row.score = cur.score;
+				tightened += 1;
+			}
+		}
+		findings.push(row);
+	}
+
+	const next: BaselineFile = { version: 1, findings };
+	if ("worseWhen" in previous && previous.worseWhen !== undefined) {
+		next.worseWhen = previous.worseWhen;
+	}
+	if ("floor" in previous && previous.floor !== undefined) {
+		next.floor = previous.floor;
+	}
+
+	return { next, pruned, tightened, changed: pruned > 0 || tightened > 0 };
+}
+
 export function reportFailure(result: CompareResult): void {
 	if (result.novel.length > 0) {
 		console.error("Novel findings (not in baseline):");
@@ -197,7 +255,7 @@ export function reportFailure(result: CompareResult): void {
 	}
 	if (result.stale.length > 0) {
 		console.error(
-			"Stale baseline rows (finding gone — prune the baseline entry):",
+			"Stale baseline rows (finding gone — run with --prune to remove):",
 		);
 		for (const id of result.stale) console.error(`  - ${id}`);
 	}
@@ -220,6 +278,7 @@ export function runCompareCli(argv: readonly string[]): number {
 	let findingsPath: string | undefined;
 	let resultJsonPath: string | undefined;
 	let update = false;
+	let prune = false;
 
 	for (let i = 0; i < argv.length; i++) {
 		const arg = argv[i];
@@ -231,6 +290,8 @@ export function runCompareCli(argv: readonly string[]): number {
 			resultJsonPath = argv[++i];
 		} else if (arg === "--update") {
 			update = true;
+		} else if (arg === "--prune") {
+			prune = true;
 		} else {
 			console.error(`Unknown argument: ${arg}`);
 			return 2;
@@ -239,8 +300,13 @@ export function runCompareCli(argv: readonly string[]): number {
 
 	if (!baselinePath || !findingsPath) {
 		console.error(
-			"Usage: tsx tools/quality/ratchets/compare.ts --baseline <path> --findings <path> [--update] [--result-json <path>]",
+			"Usage: tsx tools/quality/ratchets/compare.ts --baseline <path> --findings <path> [--update|--prune] [--result-json <path>]",
 		);
+		return 2;
+	}
+
+	if (update && prune) {
+		console.error("Cannot combine --update and --prune.");
 		return 2;
 	}
 
@@ -264,6 +330,59 @@ export function runCompareCli(argv: readonly string[]): number {
 		console.log(
 			`Updated baseline ${baselinePath} (${next.findings.length} findings).`,
 		);
+		return 0;
+	}
+
+	if (prune) {
+		if (isCiEnv()) {
+			console.error(
+				"Refusing baseline --prune under CI=true. Baseline changes are local only.",
+			);
+			return 2;
+		}
+		const original = compareFindings(baseline, findings);
+		const { next, pruned, tightened, changed } = pruneBaseline(
+			baseline,
+			findings,
+		);
+		if (changed) {
+			writeFileSync(
+				baselinePath,
+				`${JSON.stringify(next, null, "\t")}\n`,
+				"utf8",
+			);
+			if (!resultJsonPath) {
+				console.log(
+					`Pruned ${pruned} stale / tightened ${tightened} rows in ${baselinePath}.`,
+				);
+			}
+		}
+		const remaining: CompareResult = {
+			ok:
+				original.novel.length === 0 &&
+				original.regressions.length === 0 &&
+				original.belowFloor.length === 0,
+			novel: original.novel,
+			stale: [],
+			regressions: original.regressions,
+			belowFloor: original.belowFloor,
+		};
+		if (resultJsonPath) {
+			writeFileSync(
+				resultJsonPath,
+				`${JSON.stringify(remaining, null, "\t")}\n`,
+				"utf8",
+			);
+		}
+		if (!remaining.ok) {
+			if (!resultJsonPath) {
+				reportFailure(remaining);
+			}
+			return 1;
+		}
+		if (!changed && !resultJsonPath) {
+			console.log(`Ratchet OK (${findings.length} findings match baseline).`);
+		}
 		return 0;
 	}
 

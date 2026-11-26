@@ -59,7 +59,7 @@ Promoting another rule is a pack decision recorded here, not a per-repo tweak.
 
 1. `pnpm fix`, then commit that alone (one-off repo-wide safe-fix commit).
 2. `pnpm lint -- --update` baselines what needs manual work (refused under `CI=true` and while format/assist/parse diagnostics remain). Commit the baseline.
-3. Shrink: fixed rows fail as stale until pruned with `pnpm lint -- --update`; new or extra occurrences fail.
+3. Shrink: fixed rows fail as stale until pruned with `pnpm fix` or `pnpm lint -- --prune`; new or extra occurrences fail.
 
 Do not turn rules off or down in `biome.json` to adopt; no blanket rule-disable.
 

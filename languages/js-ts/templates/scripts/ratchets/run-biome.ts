@@ -113,7 +113,7 @@ function explainFailure(result: CompareResult): void {
 	}
 	if (result.stale.length > 0) {
 		console.error(
-			"Prune fixed rows locally: `pnpm lint -- --update` (refused under CI).",
+			"Prune fixed rows locally: `pnpm fix` or `pnpm lint -- --prune` (refused under CI).",
 		);
 	}
 }

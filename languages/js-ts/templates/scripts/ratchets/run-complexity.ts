@@ -11,7 +11,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Finding } from "../../tools/quality/ratchets/compare";
+import type {
+	CompareResult,
+	Finding,
+} from "../../tools/quality/ratchets/compare";
 import { runRatchetTool } from "../../tools/quality/ratchets/run-tool";
 
 function resolveRoots(): string[] {
@@ -180,11 +183,20 @@ function collectComplexityFindings(): Finding[] {
 	return complexityDiagnosticsToFindings(report.diagnostics);
 }
 
+function explainFailure(result: CompareResult): void {
+	if (result.stale.length > 0) {
+		console.error(
+			"Prune fixed rows locally: `pnpm fix` or `pnpm lint:complexity -- --prune` (refused under CI).",
+		);
+	}
+}
+
 const entryArg = process.argv[1];
 if (entryArg && import.meta.url === pathToFileURL(entryArg).href) {
 	void runRatchetTool({
 		name: "complexity",
 		baselinePath: "baselines/complexity.json",
 		collect: collectComplexityFindings,
+		onFailure: explainFailure,
 	});
 }

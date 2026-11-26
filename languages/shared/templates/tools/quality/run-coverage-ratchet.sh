@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Compare measured coverage against baselines/coverage.json (shrink-only / raise-only).
 #
-# Usage: ./tools/quality/run-coverage-ratchet.sh [--pack <id>] [--update] [--findings PATH]
+# Usage: ./tools/quality/run-coverage-ratchet.sh [--pack <id>] [--update|--prune] [--findings PATH]
 #
 # Without --findings:
 #   - With --pack <id>: runs only tools/quality/<id>/collect-coverage.sh and
-#     scopes comparison / --update to <id>'s rows in baselines/coverage.json.
+#     scopes comparison / --update / --prune to <id>'s rows in baselines/coverage.json.
 #   - Without --pack: runs every Host collector matching
 #       tools/quality/*/collect-coverage.sh
 #     and merges results by id (namespaced as <pack>:<module> in multi-Host repos).
@@ -16,6 +16,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 cd "${REPO_ROOT}"
 
 update=0
+prune=0
 pack=""
 findings_path=""
 while [[ $# -gt 0 ]]; do
@@ -25,6 +26,10 @@ while [[ $# -gt 0 ]]; do
 		;;
 	--update)
 		update=1
+		shift
+		;;
+	--prune)
+		prune=1
 		shift
 		;;
 	--pack)
@@ -49,6 +54,11 @@ while [[ $# -gt 0 ]]; do
 		;;
 	esac
 done
+
+if [[ "${update}" -eq 1 && "${prune}" -eq 1 ]]; then
+	echo "error: cannot combine --update and --prune" >&2
+	exit 2
+fi
 
 baseline="${REPO_ROOT}/baselines/coverage.json"
 if [[ ! -f "${baseline}" ]]; then
@@ -159,11 +169,20 @@ PY
 	)
 	if [[ "${update}" -eq 1 ]]; then
 		args+=(--update)
+	elif [[ "${prune}" -eq 1 ]]; then
+		args+=(--prune)
 	fi
 	echo "==> coverage ratchet (${pack})"
-	if [[ "${update}" -eq 1 ]]; then
-		"${args[@]}"
-		python3 - "${scoped_baseline}" "${other_rows}" "${baseline}" <<'PY'
+	if [[ "${update}" -eq 1 || "${prune}" -eq 1 ]]; then
+		scoped_before="${tmpdir}/scoped-before.json"
+		cp "${scoped_baseline}" "${scoped_before}"
+		rc=0
+		"${args[@]}" || rc=$?
+		if [[ "${rc}" -eq 2 ]]; then
+			exit 2
+		fi
+		if ! cmp -s "${scoped_before}" "${scoped_baseline}"; then
+			python3 - "${scoped_baseline}" "${other_rows}" "${baseline}" <<'PY'
 import json, sys
 scoped = json.loads(open(sys.argv[1], encoding="utf-8").read())
 others = json.loads(open(sys.argv[2], encoding="utf-8").read())
@@ -172,7 +191,8 @@ out = {k: v for k, v in scoped.items() if k != "findings"}
 out["findings"] = merged
 open(sys.argv[3], "w", encoding="utf-8").write(json.dumps(out, indent="\t") + "\n")
 PY
-		exit 0
+		fi
+		exit "${rc}"
 	fi
 	exec "${args[@]}"
 fi
@@ -184,6 +204,8 @@ args=(
 )
 if [[ "${update}" -eq 1 ]]; then
 	args+=(--update)
+elif [[ "${prune}" -eq 1 ]]; then
+	args+=(--prune)
 fi
 
 echo "==> coverage ratchet"

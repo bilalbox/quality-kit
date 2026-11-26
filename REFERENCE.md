@@ -12,7 +12,8 @@ Shared compare: `tools/quality/ratchets/compare.ts` (native Node/TS library + CL
   - `worseWhen: "higher"` (default; complexity / Biome) — current **>** baseline fails
   - `worseWhen: "lower"` (coverage) — current **<** baseline fails
 - **Floor** (coverage) — `floor` on the baseline; score below it fails. Empty `findings` → floor only (greenfield / pre-adopt)
-- **`--update`** — rewrite baseline; **refused when `CI=true`**
+- **`--prune`** — safe, shrink-only tightening: drops stale rows and tightens improved scores (`current < baseline` for `higher`; `current > baseline` for `lower`, preserving `note`/`issue`), never adds novel IDs or loosens regressions (exits `1` if novel/regression/below-floor remain; no-op without writing when unchanged); **refused when `CI=true`** (exit `2`). Wired into `js-ts` `pnpm fix` so resolved legacy findings prune automatically.
+- **`--update`** — rewrite baseline to current findings (reserved for deliberate initial adoption); **refused when `CI=true`** (exit `2`)
 
 Finding ID shape is pack-specific (js-ts complexity / Biome IDs; coverage uses per-module path ids). Baselines absorb legacy debt at adoption only; disabling a rule to get a pass is not a ratchet strategy. Dart pack v1 has no complexity ratchet yet.
 
@@ -33,7 +34,7 @@ Every Host's **full** gate runs `tools/quality/run-coverage-ratchet.sh --pack <i
 | kotlin-android collection | `tools/quality/kotlin-android/collect-coverage.sh` → Kover XML (`koverXmlReport`) |
 | python Host | **coverage.py** wraps `pytest` via `tools/quality/python/collect-coverage.sh` (per `src/<pkg>` or `.`) |
 
-Raising coverage passes; lowering fails the gate. Tighten with `--update` locally (refused under `CI`). Legacy adopt: set `"floor": 0`, run the Host collector + `--update`, commit the baseline.
+Raising coverage passes; lowering fails the gate. Tighten with `--prune` locally (refused under `CI`). Legacy adopt: set `"floor": 0`, run the Host collector + `--update`, commit the baseline.
 
 ### Baseline growth (CI vs PR base)
 

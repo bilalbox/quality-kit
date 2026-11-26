@@ -133,14 +133,18 @@ function setupCoverageTarget(
 	return dir;
 }
 
-function runRunner(dir: string, args: string[]) {
+function runRunner(dir: string, args: string[], extraEnv?: NodeJS.ProcessEnv) {
 	const env = { ...process.env };
 	delete env.CI;
-	const res = spawnSync("bash", [join(dir, "tools/quality/run-coverage-ratchet.sh"), ...args], {
-		cwd: dir,
-		encoding: "utf8",
-		env,
-	});
+	const res = spawnSync(
+		"bash",
+		[join(dir, "tools/quality/run-coverage-ratchet.sh"), ...args],
+		{
+			cwd: dir,
+			encoding: "utf8",
+			env: { ...env, ...extraEnv },
+		},
+	);
 	return { status: res.status ?? 1, output: `${res.stdout}${res.stderr}` };
 }
 
@@ -222,6 +226,51 @@ test("coverage-ratchet: single-Host Target remains backwards-compatible with unp
 	assert.deepEqual(
 		updated.findings.map((f) => [f.id, f.score]),
 		[[".", 86]],
+	);
+});
+
+test("coverage-ratchet: --prune raises improved coverage, preserves other Packs, refuses CI=true and regressions", () => {
+	const dir = setupCoverageTarget(
+		{
+			"js-ts": { score: 92 },
+			dart: { score: 82 },
+		},
+		{
+			version: 1,
+			worseWhen: "lower",
+			floor: 80,
+			findings: [
+				{ id: "dart:.", score: 85, note: "dart note" },
+				{ id: "js-ts:.", score: 85, note: "js note" },
+			],
+		},
+	);
+
+	// 1. Refused under CI=true with exit 2.
+	const beforeCi = readFileSync(join(dir, "baselines/coverage.json"), "utf8");
+	const ciRes = runRunner(dir, ["--pack", "js-ts", "--prune"], { CI: "true" });
+	assert.equal(ciRes.status, 2, ciRes.output);
+	assert.match(ciRes.output, /Refusing baseline --prune under CI=true/);
+	assert.equal(readFileSync(join(dir, "baselines/coverage.json"), "utf8"), beforeCi);
+
+	// 2. --pack js-ts --prune raises js-ts:. from 85 -> 92 and keeps dart:. untouched.
+	const pruneJs = runRunner(dir, ["--pack", "js-ts", "--prune"]);
+	assert.equal(pruneJs.status, 0, pruneJs.output);
+	const afterJs = JSON.parse(
+		readFileSync(join(dir, "baselines/coverage.json"), "utf8"),
+	) as { findings: Array<{ id: string; score: number; note?: string }> };
+	assert.deepEqual(afterJs.findings, [
+		{ id: "dart:.", score: 85, note: "dart note" },
+		{ id: "js-ts:.", score: 92, note: "js note" },
+	]);
+
+	// 3. --pack dart --prune does NOT lower dart:. (82 < 85) and exits 1.
+	const beforeDart = readFileSync(join(dir, "baselines/coverage.json"), "utf8");
+	const pruneDart = runRunner(dir, ["--pack", "dart", "--prune"]);
+	assert.equal(pruneDart.status, 1, pruneDart.output);
+	assert.equal(
+		readFileSync(join(dir, "baselines/coverage.json"), "utf8"),
+		beforeDart,
 	);
 });
 
