@@ -185,4 +185,9 @@ if ((${#diff_files[@]} > 0)); then
 fi
 
 bin="$(resolve_bin)"
-"${bin}" "${args[@]}"
+rc=0
+"${bin}" "${args[@]}" || rc=$?
+if ((rc != 0)); then
+	echo "fix: remove the secret/token from code (if a test fixture false positive, add fingerprint to .betterleaksignore)" >&2
+fi
+exit "${rc}"

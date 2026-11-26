@@ -177,6 +177,9 @@ function collectComplexityFindings(): Finding[] {
 				"ignore for noExcessiveCognitiveComplexity is not an allowed ratchet strategy:",
 		);
 		for (const hit of ignores) console.error(`  ! ${hit}`);
+		console.error(
+			"fix: extract small helper functions to lower cognitive complexity (never add biome-ignore)",
+		);
 		process.exit(1);
 	}
 
@@ -184,9 +187,14 @@ function collectComplexityFindings(): Finding[] {
 }
 
 function explainFailure(result: CompareResult): void {
+	if (result.novel.length > 0 || result.regressions.length > 0) {
+		console.error(
+			"fix: extract small helper functions to lower cognitive complexity (never add biome-ignore)",
+		);
+	}
 	if (result.stale.length > 0) {
 		console.error(
-			"Prune fixed rows locally: `pnpm fix` or `pnpm lint:complexity -- --prune` (refused under CI).",
+			"fix: prune fixed rows locally via `pnpm fix` or `pnpm lint:complexity -- --prune` (refused under CI).",
 		);
 	}
 }

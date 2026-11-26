@@ -12,4 +12,9 @@ if [[ -f "uv.lock" ]] || [[ -f "pyproject.toml" ]]; then
 	uv sync --frozen 2>/dev/null || uv sync
 fi
 
-uv run --with basedpyright==1.40.2 basedpyright
+rc=0
+uv run --with basedpyright==1.40.2 basedpyright || rc=$?
+if ((rc != 0)); then
+	echo "fix: resolve basedpyright type errors in code (config: pyproject.toml [tool.basedpyright])" >&2
+fi
+exit "${rc}"

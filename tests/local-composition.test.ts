@@ -19,6 +19,7 @@ import {
 	composeLefthook,
 	composeMakefile,
 } from "../scripts/packs/local";
+import { agentsAgentHooksSection } from "../scripts/packs/compose-agents";
 import type { PackId } from "../scripts/packs";
 
 function tempTarget(): string {
@@ -243,4 +244,63 @@ test("apply: dart,kotlin-android writes both Host gates and composed entrypoints
 			join(target, "tools/quality/kotlin-android/collect-coverage.sh"),
 		),
 	);
+});
+
+function nonEmptyLines(text: string): string[] {
+	return text
+		.replace(/\r\n/g, "\n")
+		.split("\n")
+		.filter((l) => l.trim().length > 0);
+}
+
+test("AGENTS.quality.md: single-Host templates are <= 10 non-empty lines with DoD marker and positive rules", () => {
+	for (const pack of ["js-ts", "python", "dart", "kotlin-android"] as const) {
+		const content = composeAgentsQuality([pack]);
+		const lines = nonEmptyLines(content);
+		assert.ok(
+			lines.length <= 10,
+			`${pack} AGENTS.quality.md has ${lines.length} non-empty lines (max 10)`,
+		);
+		assert.match(content, /^## Definition of Done \(Mandatory Gate\)/m, pack);
+		if (pack === "js-ts") {
+			assert.match(content, /pnpm gate:diff/, pack);
+			assert.match(content, /pnpm fix && pnpm gate:fast/, pack);
+			assert.match(content, /pnpm gate\b/, pack);
+		} else {
+			assert.match(content, /gate\.sh diff/, pack);
+			assert.match(content, /gate\.sh fast/, pack);
+			assert.match(content, /gate\.sh full/, pack);
+		}
+		assert.match(content, /--prune/, pack);
+		if (pack === "kotlin-android") {
+			assert.match(content, /@Preview/, pack);
+			assert.match(content, /screenshots\.sh record/, pack);
+		}
+	}
+});
+
+test("AGENTS.quality.md: multi-Host composition and agentsAgentHooksSection are compact", () => {
+	for (const pair of HOST_PAIRS) {
+		const composed = composeAgentsQuality(pair);
+		const lines = nonEmptyLines(composed);
+		assert.match(composed, /^## Definition of Done \(Mandatory Gate\)/m);
+		assert.match(composed, /gate\.sh diff/);
+		assert.match(composed, /gate\.sh fast/);
+		assert.match(composed, /gate\.sh full/);
+		assert.ok(
+			lines.length <= 20,
+			`${pair.join("+")} composed AGENTS.quality.md has ${lines.length} non-empty lines (max 20)`,
+		);
+	}
+
+	for (const hosts of [["js-ts"], ["dart"], ["js-ts", "dart"]] as PackId[][]) {
+		const section = agentsAgentHooksSection(hosts);
+		const lines = nonEmptyLines(section);
+		assert.equal(
+			lines.length,
+			2,
+			`agentsAgentHooksSection(${hosts.join("+")}) should be 2 non-empty lines, got ${lines.length}`,
+		);
+		assert.match(section, /Agent hooks/);
+	}
 });

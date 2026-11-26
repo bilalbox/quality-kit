@@ -16,15 +16,18 @@ fi
 status=0
 for root in "${roots[@]+"${roots[@]}"}"; do
 	echo "==> analyze [${root}]"
+	rc=0
 	if quality_has_flutter "${root}"; then
-		if ! quality_in_root "${root}" flutter analyze --fatal-infos; then
-			status=1
-		fi
+		quality_in_root "${root}" flutter analyze --fatal-infos || rc=$?
 	else
-		if ! quality_in_root "${root}" dart analyze --fatal-infos; then
-			status=1
-		fi
+		quality_in_root "${root}" dart analyze --fatal-infos || rc=$?
+	fi
+	if ((rc != 0 && status == 0)); then
+		status="${rc}"
 	fi
 done
 
+if ((status != 0)); then
+	echo 'fix: run `dart fix --apply` and resolve remaining analyzer diagnostics in code' >&2
+fi
 exit "${status}"

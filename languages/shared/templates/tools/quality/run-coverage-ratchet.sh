@@ -192,9 +192,17 @@ out["findings"] = merged
 open(sys.argv[3], "w", encoding="utf-8").write(json.dumps(out, indent="\t") + "\n")
 PY
 		fi
+		if [[ "${rc}" -eq 1 ]]; then
+			echo "fix: add unit tests for uncovered lines in the listed module(s) (baseline: baselines/coverage.json)" >&2
+		fi
 		exit "${rc}"
 	fi
-	exec "${args[@]}"
+	rc=0
+	"${args[@]}" || rc=$?
+	if [[ "${rc}" -eq 1 ]]; then
+		echo "fix: add unit tests for uncovered lines in the listed module(s) (baseline: baselines/coverage.json)" >&2
+	fi
+	exit "${rc}"
 fi
 
 args=(
@@ -209,4 +217,9 @@ elif [[ "${prune}" -eq 1 ]]; then
 fi
 
 echo "==> coverage ratchet"
-exec "${args[@]}"
+rc=0
+"${args[@]}" || rc=$?
+if [[ "${rc}" -eq 1 ]]; then
+	echo "fix: add unit tests for uncovered lines in the listed module(s) (baseline: baselines/coverage.json)" >&2
+fi
+exit "${rc}"

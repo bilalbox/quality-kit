@@ -32,8 +32,8 @@ export function composeAgentsQuality(
 
 	const hasBash = bashGateHostsOf(local).length > 0;
 	const intro = hasBash
-		? "Before considering any code change or task done (even when not pushing), **always run `./tools/quality/gate.sh fast` first** (or `make gate-fast` / `pnpm gate:fast` when wired). `./tools/quality/gate.sh full` runs every selected Host's full gate (CI and pre-push)."
-		: "Before considering any code change or task done (even when not pushing), **run `pnpm fix`, then `pnpm gate:fast`**.";
+		? "Run `./tools/quality/gate.sh diff` mid-task, `./tools/quality/gate.sh fast` before finishing, and `./tools/quality/gate.sh full` for tests, dependencies, UI previews, or manifests."
+		: "Run `pnpm gate:diff` mid-task, `pnpm fix && pnpm gate:fast` before finishing, and `pnpm gate` for tests, dependencies, or manifests.";
 
 	const parts = [
 		"## Definition of Done (Mandatory Gate)",
@@ -60,7 +60,7 @@ export function agentsAgentHooksSection(hosts: readonly PackId[]): string {
 	return [
 		"### Agent hooks",
 		"",
-		`Project hooks in \`.claude/settings.json\` (Claude Code) and \`.cursor/hooks.json\` (Cursor) enforce this Definition of Done (opt out with \`--no-agent-hooks\`). After each file edit, format and lint-check **only the changed file** (Host and Fragment tools by extension) and surface unfixable errors immediately. On \`Stop\`, run the top-level ${gate} and **block** finishing when it fails (failure output is shown to the agent). Helper: \`tools/quality/agent-hooks.sh\`.`,
+		`Project hooks (\`.claude/settings.json\`, \`.cursor/hooks.json\`, \`tools/quality/agent-hooks.sh\`) format/lint each edited file and run ${gate} on \`Stop\`.`,
 		"",
 	].join("\n");
 }
