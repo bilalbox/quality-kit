@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # quality-kit js-ts gate.
-# Usage: ./tools/quality/js-ts/gate.sh [fast|full] [extra-pnpm-script…]
+# Usage: ./tools/quality/js-ts/gate.sh [fast|full] [--verbose] [extra-pnpm-script…]
 #   fast — lint + secrets + graph + complexity + typecheck (+ Fragment scripts)
 #   full — fast + vulns + coverage ratchet (default for CI / pre-push)
 # Every step runs even after a failure so one invocation reports everything.
@@ -13,26 +13,25 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/../gate-lib.sh"
 
-mode="${1:-full}"
-if (($# > 0)); then
-	shift
-fi
-extras=("$@")
-quality_gate_require_mode "[fast|full] [extra-pnpm-script…]"
+mode=""
+quality_gate_args=()
+quality_gate_parse_args "$@"
+extras=("${quality_gate_args[@]+"${quality_gate_args[@]}"}")
+quality_gate_require_mode "[fast|full] [--verbose] [extra-pnpm-script…]"
 
 echo "# gate:${mode}"
-step lint pnpm lint
-step secrets pnpm lint:secrets
-step graph pnpm lint:graph
-step complexity pnpm lint:complexity
-step typecheck pnpm typecheck
+step lint pnpm --silent lint
+step secrets pnpm --silent lint:secrets
+step graph pnpm --silent lint:graph
+step complexity pnpm --silent lint:complexity
+step typecheck pnpm --silent typecheck
 for frag in "${extras[@]}"; do
-	step "${frag}" pnpm "${frag}"
+	step "${frag}" pnpm --silent "${frag}"
 done
 
 if [[ "${mode}" == "full" ]]; then
-	step vulns pnpm lint:vulns
-	step coverage pnpm lint:coverage
+	step vulns pnpm --silent lint:vulns
+	step coverage pnpm --silent lint:coverage
 fi
 
 quality_gate_finish

@@ -33,9 +33,10 @@ for arg in "$@"; do
 	esac
 done
 
-if ! is_ci; then
-	is_verbose=1
-fi
+case "${QUALITY_GATE_VERBOSE:-}" in
+	"" | 0 | [Ff][Aa][Ll][Ss][Ee]) ;;
+	*) is_verbose=1 ;;
+esac
 
 version_major() {
 	local out="$1"

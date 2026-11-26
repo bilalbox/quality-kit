@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # quality-kit kotlin-android gate.
-# Usage: ./tools/quality/kotlin-android/gate.sh [fast|full]
+# Usage: ./tools/quality/kotlin-android/gate.sh [fast|full] [--verbose]
 #   fast — ktfmt + secrets + qualityFast (detekt, compile main + unit tests)
 #   full — ktfmt + secrets + qualityFull (fast + lint, unit/screenshot tests,
 #          Kover, buildHealth). Default for CI / pre-push.
@@ -15,12 +15,13 @@ source "${SCRIPT_DIR}/lib.sh"
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/../gate-lib.sh"
 
-mode="${1:-full}"
+mode=""
+quality_gate_parse_args "$@"
 case "${mode}" in
 	fast) task=qualityFast ;;
 	full) task=qualityFull ;;
 	*)
-		echo "usage: $0 [fast|full]" >&2
+		echo "usage: $0 [fast|full] [--verbose]" >&2
 		exit 2
 		;;
 esac
@@ -28,7 +29,7 @@ quality_gate_begin
 
 REPO_ROOT="$(quality_repo_root)"
 marker="$(mktemp)"
-trap 'rm -f "${marker}"' EXIT
+trap 'rm -f "${marker}"; quality_gate_cleanup' EXIT
 
 echo "# gate:${mode}"
 step format "${SCRIPT_DIR}/run-format.sh"
