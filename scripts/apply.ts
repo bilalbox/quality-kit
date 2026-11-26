@@ -2,7 +2,7 @@
  * Idempotent copy-in of quality-kit templates by language pack.
  * Builds Desired state, then writes missing files / merges package.json.
  *
- * Usage: pnpm apply -- --target /path/to/repo [--packs a,b] [--python] [--force-scripts] [--agent-hooks]
+ * Usage: pnpm apply -- --target /path/to/repo [--packs a,b] [--re-detect] [--python] [--profile greenfield|legacy] [--force-scripts] [--agent-hooks|--no-agent-hooks]
  */
 
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,6 +15,7 @@ import {
 	refuseCollisions,
 	resolveAgentHooks,
 	resolvePacks,
+	resolveProfile,
 	resolveTarget,
 	sourceLabel,
 	templatePath,
@@ -131,6 +132,7 @@ function main(): void {
 	}
 
 	const packs = resolvePacks(target, argv);
+	const profile = resolveProfile(target, argv);
 	const agentHooks = resolveAgentHooks(target, argv);
 	const state = desiredState(target, packs, { agentHooks });
 	refuseCollisions(state);
@@ -174,7 +176,11 @@ function main(): void {
 		);
 	}
 
-	const lock = recordOwned(target, placements);
+	const lock = recordOwned(target, placements, {
+		packs,
+		profile,
+		agentHooks,
+	});
 	console.log("");
 	console.log("## lock file");
 	console.log(

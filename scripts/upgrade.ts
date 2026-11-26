@@ -1,7 +1,7 @@
 /**
  * Update stale owned files to the current templates; list the rest for a manual merge.
  *
- * Usage: pnpm run upgrade -- --target /path/to/repo [--packs a,b] [--python] [--agent-hooks]
+ * Usage: pnpm run upgrade -- --target /path/to/repo [--packs a,b] [--re-detect] [--python] [--profile greenfield|legacy] [--agent-hooks|--no-agent-hooks] [--dry-run]
  */
 
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
@@ -14,6 +14,7 @@ import {
 	refuseCollisions,
 	resolveAgentHooks,
 	resolvePacks,
+	resolveProfile,
 	resolveTarget,
 	sourceLabel,
 	templatePath,
@@ -31,6 +32,7 @@ function main(): void {
 	}
 
 	const packs = resolvePacks(target, argv);
+	const profile = resolveProfile(target, argv);
 	const agentHooks = resolveAgentHooks(target, argv);
 	const state = desiredState(target, packs, { agentHooks });
 	refuseCollisions(state);
@@ -70,7 +72,9 @@ function main(): void {
 		);
 	}
 
-	if (!dryRun) recordOwned(target, placements);
+	if (!dryRun) {
+		recordOwned(target, placements, { packs, profile, agentHooks });
+	}
 
 	if (byHand.length > 0) {
 		console.log("");

@@ -1,7 +1,7 @@
 /**
  * Read-only conformance + drift report vs Desired state.
  *
- * Usage: pnpm audit -- --target /path/to/repo [--packs a,b] [--python] [--agent-hooks]
+ * Usage: pnpm audit -- --target /path/to/repo [--packs a,b] [--re-detect] [--python] [--profile greenfield|legacy] [--agent-hooks|--no-agent-hooks]
  */
 
 import { existsSync } from "node:fs";
@@ -12,6 +12,7 @@ import {
 	refuseCollisions,
 	resolveAgentHooks,
 	resolvePacks,
+	resolveProfile,
 	resolveTarget,
 	sourceLabel,
 	type DiffReport,
@@ -96,6 +97,7 @@ function main(): void {
 	}
 
 	const packs = resolvePacks(target, argv);
+	resolveProfile(target, argv);
 	const agentHooks = resolveAgentHooks(target, argv);
 	const state = desiredState(target, packs, { agentHooks });
 	refuseCollisions(state);

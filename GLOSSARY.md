@@ -52,8 +52,12 @@ Opt-in owned Placements (apply `--agent-hooks`) that wire an agent tool to enfor
 _Avoid_: AI hooks, IDE hooks (git hooks stay lefthook/husky)
 
 **Lock file**:
-`.quality-kit.lock.json` at the Target root, written by apply and upgrade: the kit revision of the most recent run and a hash of each **owned** Placement as the kit last wrote it. Audit uses it to tell an owned file that is **stale** (untouched since apply; the kit Desired content moved on, so it is safe to update) from one that is **customized** (edited in the Target since apply). An owned file equal to the Desired content is **current**.
+`.quality-kit.lock.json` at the Target root (`version: 1`), written by apply and upgrade: the kit revision of the most recent run, persisted Target selection metadata (`packs`, `profile`, `agentHooks`), and a hash of each **owned** Placement as the kit last wrote it. Audit and upgrade read the persisted selection when CLI flags are omitted, and audit uses the file hashes to tell an owned file that is **stale** (untouched since apply; the kit Desired content moved on, so it is safe to update) from one that is **customized** (edited in the Target since apply). An owned file equal to the Desired content is **current**.
 _Avoid_: lockfile (reserved for package-manager lockfiles), manifest, state file
+
+**Adoption profile**:
+A Target-level mode (`greenfield` or `legacy`, set via `--profile` and persisted in the Lock file) describing whether the Target starts clean or carries pre-existing debt to baseline. Defaults to `legacy` when omitted from both CLI flags and the Lock file.
+_Avoid_: mode, preset, strictness level
 
 **Wiring probe**:
 An audit check, contributed by a Pack, that the Target actually runs its gate beyond having the files: hooks installed, build plugins applied, scripts the gate calls present. A failing probe is a gap and comes with the fix.
