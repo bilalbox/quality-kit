@@ -25,12 +25,14 @@ Do not apply or edit the Target until the user confirms adopt (or an explicit pa
 ```bash
 # From ~/mycode/quality-kit:
 ./qk audit --target ~/mycode/<repo>
-./qk apply --target ~/mycode/<repo>
-./qk apply --target ~/mycode/<repo> --packs js-ts,python
-./qk apply --target ~/mycode/<repo> --packs dart
-./qk apply --target ~/mycode/<repo> --packs kotlin-android
-./qk apply --target ~/mycode/<repo> --python   # force-add python Fragment
-./qk apply --target ~/mycode/<repo> --no-agent-hooks  # opt out of Agent hooks (persisted in lock file)
+./qk adopt --target ~/mycode/<repo>                          # end-to-end legacy adoption (default)
+./qk adopt --target ~/mycode/<repo> --profile greenfield     # greenfield defaults (complexity 15, coverage 80, exactOptionalPropertyTypes)
+./qk adopt --target ~/mycode/<repo> --packs js-ts,python
+./qk adopt --target ~/mycode/<repo> --packs dart
+./qk adopt --target ~/mycode/<repo> --packs kotlin-android
+./qk apply --target ~/mycode/<repo> --wire                   # deterministic file copy + merges/codemods without install/gate
+./qk apply --target ~/mycode/<repo> --python                 # force-add python Fragment
+./qk apply --target ~/mycode/<repo> --no-agent-hooks         # opt out of Agent hooks (persisted in lock file)
 ./qk upgrade --target ~/mycode/<repo> --dry-run
 ```
 
@@ -105,20 +107,17 @@ Common kotlin-android case: an existing `config/detekt/detekt.yml` — **merge**
 ### Adopt (existing repo)
 
 1. Prefer a clean working tree; work on a branch. If WIP must stay, isolate quality-gate files in the adopt commit.
-2. Resolve packs (detect or `--packs`). Read each pack `MODULE.md`.
-3. `./qk apply --target <repo>`. Never overwrites existing files. Commit the `.quality-kit.lock.json` it writes.
-4. Follow each pack's post-apply steps (apply “Next” output = MODULE `## Post-apply`).
-5. Clear first-pass gate failures (format, analyze, secrets, deps, tests). If the repo has an adoption checklist issue, tick it; otherwise MODULE post-apply + green gate is enough.
-6. Merge `AGENTS.quality.md` into `AGENTS.md`.
-7. Done when the Host gate is green (`pnpm gate` or `./tools/quality/gate.sh full`). Multi-Host Targets use the composed top-level `./tools/quality/gate.sh` (dispatches to each Host); see REFERENCE.md "Local gate + hooks composition".
+2. Run `./qk adopt --target <repo>` (pass `--packs ...` to override detection; defaults to `--profile legacy`, pass `--no-install` or `--no-seed-baselines` to skip those phases, `--full` to run `gate full`).
+   - `adopt` deterministically runs `apply --wire` (Derived Seeds, fenced `AGENTS.md` merge, `tools/quality/quality.mk` + `-include` in `Makefile`, `.npmrc`/`pnpm-workspace.yaml`/`pyproject.toml`/`gradle.properties` merges, stock Dart `analysis_options.yaml` upgrade, Kotlin/Android Gradle wiring codemods, and `.quality-kit.lock.json` refresh in one pass), installs deps/hooks, runs safe formatters, seeds legacy baselines, and runs `audit` + `gate`.
+3. Fix any remaining unbaselinable code errors reported in the `adopt` summary and commit `.quality-kit.lock.json` with the quality-gate files.
+4. Done when `./qk audit --target <repo>` and the Host full gate (`pnpm gate` or `./tools/quality/gate.sh full`) are green.
 
 #### Kotlin / Android (Jetpack Compose) happy path
 
 ```bash
 ./qk audit --target ~/mycode/<repo> --packs kotlin-android
 # branch, then:
-./qk apply --target ~/mycode/<repo> --packs kotlin-android
-# then follow the printed "Next" steps (languages/kotlin-android/MODULE.md Post-apply)
+./qk adopt --target ~/mycode/<repo> --packs kotlin-android
 ```
 
 #### Dart / Flutter happy path
@@ -126,25 +125,23 @@ Common kotlin-android case: an existing `config/detekt/detekt.yml` — **merge**
 ```bash
 ./qk audit --target ~/mycode/<repo> --packs dart
 # branch, then:
-./qk apply --target ~/mycode/<repo> --packs dart
-# then follow the printed "Next" steps (languages/dart/MODULE.md Post-apply)
+./qk adopt --target ~/mycode/<repo> --packs dart
 ```
 
 ### Upgrade (after the kit's templates moved on)
 
 1. Requires a prior apply (the Target has `.quality-kit.lock.json`); otherwise run **Adopt** first. Prefer a clean working tree on a branch.
-2. `./qk upgrade --target <repo> --dry-run` (same `--packs` / `--python` as the apply). Review the `would update` list.
-3. `./qk upgrade --target <repo>`. It overwrites only **stale** owned files (untouched since apply) and updates the lock file; it never touches customized or drift owned files, seeds, merge-into destinations, or `package.json`, and never creates files.
+2. `./qk upgrade --target <repo> --dry-run` (reuses persisted `packs`, `profile`, `agentHooks` from the Lock file). Review the `would update` list.
+3. `./qk upgrade --target <repo>`. It overwrites **stale** owned files (including `tools/quality/quality.mk`) and updates the fenced `<!-- quality-kit:start -->` … `<!-- quality-kit:end -->` block inside `AGENTS.md` in place while preserving surrounding sections; it never touches customized or drift owned files, seeds, other merge-into destinations, or `package.json`, and never creates files.
 4. For each path under `## Merge by hand`, apply the Drift playbook (Keep / Merge / Replace). For paths under `## Missing`, run apply.
 5. Run `./qk audit --target <repo>`, then the Host gate; commit the updated files with `.quality-kit.lock.json`.
 6. Done when audit shows no stale owned files and every remaining customized/drift path was decided deliberately.
 
 ### New (greenfield)
 
-1. Create the app (`pnpm create vite`, `flutter create`, an Android Studio / AGP Compose template, or equivalent).
-2. Same as Adopt steps 2–7.
-3. js-ts: set `biome.complexity.json` `maxAllowedComplexity` to **15** (template default is 25 for legacy), and add `"exactOptionalPropertyTypes": true` to the Target's own `tsconfig.json` (not to the owned `tsconfig.base.json`) — see js-ts module. Coverage: keep `baselines/coverage.json` `floor` at **80** (seed default); after the first green `gate`/`lint:coverage`, run the Host coverage ratchet with `--update` and commit.
-4. Done when the pack gate is green.
+1. Create the app (`pnpm create vite`, `uv init`, `flutter create`, an Android Studio / AGP Compose template, or equivalent).
+2. Run `./qk adopt --target <repo> --profile greenfield --full` (`--profile greenfield` sets `biome.complexity.json` `maxAllowedComplexity: 15`, `baselines/coverage.json` `floor: 80`, and wires `extends: "./tsconfig.base.json"` + `exactOptionalPropertyTypes: true` into `tsconfig.json`).
+3. Done when `audit` and the pack full gate are green.
 
 ## Reference
 

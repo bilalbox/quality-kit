@@ -1,7 +1,7 @@
 # quality-kit kotlin-android gates — see AGENTS.quality.md
 SHELL := /bin/bash
-ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-QUALITY := $(ROOT)/tools/quality
+QUALITY := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+ROOT := $(abspath $(QUALITY)/../..)
 KOTLIN_Q := $(QUALITY)/kotlin-android
 
 .PHONY: gate gate-fast gate-diff format format-fix secrets vulns screenshots-record screenshots-compare doctor help

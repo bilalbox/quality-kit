@@ -34,10 +34,10 @@ test("./qk with unknown subcommand exits 2 with usage", () => {
 	assert.match(res.stderr, /unknown/i);
 });
 
-test("./qk adopt exits 2 as reserved", () => {
-	const res = runQk(["adopt"]);
+test("./qk adopt forwards to scripts/adopt.ts (exits 2 on missing target)", () => {
+	const res = runQk(["adopt", "--target", "/tmp/definitely-does-not-exist-qk-adopt"]);
 	assert.equal(res.status, 2);
-	assert.match(res.stderr, /reserved|not yet/i);
+	assert.match(res.stderr, /Target not found/);
 });
 
 test("./qk audit, apply, and upgrade forward flags without -- separator", () => {

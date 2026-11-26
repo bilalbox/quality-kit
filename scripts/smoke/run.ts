@@ -1,12 +1,5 @@
 import { spawnSync } from "node:child_process";
-import {
-	appendFileSync,
-	existsSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 
 export class StepFailed extends Error {}
 
@@ -39,21 +32,6 @@ export function sh(
 
 export function onPath(bin: string): boolean {
 	return spawnSync("sh", ["-c", `command -v "${bin}"`], { stdio: "ignore" }).status === 0;
-}
-
-/** Do the `AGENTS.quality.md` → `AGENTS.md` merge-into step, then drop the fragment. */
-export function mergeAgentsMd(target: string): void {
-	const fragment = join(target, "AGENTS.quality.md");
-	appendFileSync(join(target, "AGENTS.md"), readFileSync(fragment));
-	rmSync(fragment);
-}
-
-/** Merge a self-merge or merge-into fragment into a destination the scaffold already has. */
-export function appendFragment(target: string, fragmentRel: string, destRel: string): void {
-	const dest = join(target, destRel);
-	const prefix = existsSync(dest) && !readFileSync(dest, "utf8").endsWith("\n") ? "\n" : "";
-	appendFileSync(dest, prefix + readFileSync(join(target, fragmentRel), "utf8"));
-	rmSync(join(target, fragmentRel));
 }
 
 export function editJson<T>(path: string, edit: (value: T) => void): void {

@@ -4,8 +4,10 @@ export type HostSmoke = {
 	tools: readonly string[];
 	/** Create the upstream project at `target` (a path that does not exist yet). */
 	scaffold(target: string): void;
-	/** The Pack's Post-apply steps, done the way an adopter would. Runs without `CI`. */
-	wire(target: string): void;
+	/** Extra flags forwarded to `./qk adopt` (e.g. `--profile legacy`). */
+	adoptFlags?: readonly string[];
+	/** Optional post-adopt hook for smoke-only adjustments (empty when `./qk adopt` does everything). */
+	wire?(target: string): void;
 	/** What the Target's CI quality-gate runs (`gate full`), in order. Runs with `CI=true`. */
 	gate: readonly (readonly string[])[];
 };

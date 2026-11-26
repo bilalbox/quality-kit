@@ -4,7 +4,7 @@ import { packTemplatesRoot, readText } from "../kit-fs";
 import { type PlacementKindDecl, placeFiles } from "./placements";
 import { postApplySteps } from "./post-apply";
 import { sharedPlacements } from "./shared";
-import type { Contribution, Pack, Placement } from "./types";
+import type { ContributeOpts, Contribution, Pack, Placement } from "./types";
 import { SKIP_DIRS, walkFiles } from "./walk";
 import { hooksInstalledProbe, LEFTHOOK } from "./wiring";
 
@@ -107,11 +107,15 @@ export const dartPack: Pack = {
 	detect(target: string): boolean {
 		return walkFiles(target, 3, (name) => name === "pubspec.yaml");
 	},
-	contribute(target: string, _selected: readonly string[]): Contribution {
+	contribute(
+		target: string,
+		_selected: readonly string[],
+		opts?: ContributeOpts,
+	): Contribution {
 		return {
 			rootPlacements: [
 				...placeFiles("dart", ROOT_FILES),
-				...sharedPlacements("dart"),
+				...sharedPlacements("dart", opts?.profile),
 			],
 			packagePlacements: packagePlacements(target),
 			// no packageJson — dart Host does not own package.json merges

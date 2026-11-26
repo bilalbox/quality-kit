@@ -52,9 +52,9 @@ Wrapper, install and CI step come from the Shared layer. `gate.sh full` and `mak
 
 Everything not listed is **owned** (audit reports drift). Shared-layer files: see [languages/shared/MODULE.md](../shared/MODULE.md).
 
-- **seed:** `tach.toml`, `vulture_whitelist.py`
-- **merge-into:** `pyproject.toml` → itself (`[tool.ruff]`, `[tool.basedpyright]`, `[tool.vulture]` tables); Host: composed `AGENTS.quality.md` → `AGENTS.md`; composed `Makefile` → itself (`gate-fast:` and `gate:`)
-- **generated (owned, Host):** Target `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `lefthook.yml`, `.editorconfig`
+- **seed:** `tach.toml` (Derived Seed), `vulture_whitelist.py`
+- **merge-into:** `pyproject.toml` → itself (`[tool.ruff]`, `[tool.basedpyright]`, `[tool.vulture]` tables); Host: composed `AGENTS.quality.md` → `AGENTS.md`; thin `Makefile` → itself (`-include tools/quality/quality.mk`)
+- **generated (owned, Host):** Target `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `tools/quality/quality.mk`, `lefthook.yml`, `.editorconfig`
 
 ## Wiring probes
 
@@ -66,14 +66,9 @@ Host mode only (see REFERENCE.md "Wiring probes"):
 
 `apply` prints this list as its "Next" output, so it is the only copy of these steps. Keep each step on one line.
 
-1. Merge kit `[tool.ruff]` / `[tool.basedpyright]` / `[tool.vulture]` tables into root `pyproject.toml` (self-merge).
-2. Refine `tach.toml` modules (replace the placeholder path).
-3. `uvx vulture@2.16 --make-whitelist` and commit the whitelist (or keep the seed empty whitelist and grow it).
-4. Host: install Betterleaks v1.9.0+ and osv-scanner (see languages/shared/MODULE.md) and lefthook; run `lefthook install`. Fragment (js-ts): rely on the Host's hooks; `pnpm gate:fast` already runs `lint:py`.
-5. Host: if `Makefile` already existed, add `gate` / `gate-fast` targets that call `./tools/quality/gate.sh`.
-6. Host: merge `AGENTS.quality.md` into `AGENTS.md`.
-7. Host: `uv add --dev pytest` (and any other test deps), then `./tools/quality/gate.sh full` (coverage ratchet runs pytest under coverage.py). Fragment: `pnpm lint:py`.
-8. Host: after the first green full gate, run `./tools/quality/run-coverage-ratchet.sh --update` and commit `baselines/coverage.json` (keep `floor` at 80 unless legacy-adopting).
+1. Prefer `./qk adopt --target <repo> --packs python` (runs `--wire` merges for `pyproject.toml`/`Makefile`/`AGENTS.md`, `lefthook install`, `run-format.sh --fix`, legacy baseline seeding, `audit`, and `gate` automatically).
+2. Host: install Betterleaks v1.9.0+ and osv-scanner (see languages/shared/MODULE.md) and lefthook; ensure `pytest` is a dev dependency (`uv add --dev pytest`). Fragment (js-ts): rely on the Host's hooks; `pnpm gate:fast` already runs `lint:py`.
+3. If using bare `apply` instead of `adopt`: merge kit tool tables into `pyproject.toml`, include `tools/quality/quality.mk` in `Makefile`, merge `AGENTS.quality.md` → `AGENTS.md`, run `lefthook install`, and run `./tools/quality/gate.sh full`.
 
 ## Pins
 

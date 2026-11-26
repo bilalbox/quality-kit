@@ -4,7 +4,7 @@ import { readText } from "../kit-fs";
 import { type PlacementKindDecl, placeFiles } from "./placements";
 import { postApplySteps } from "./post-apply";
 import { sharedPlacements } from "./shared";
-import type { Contribution, Pack, WiringProbe } from "./types";
+import type { ContributeOpts, Contribution, Pack, WiringProbe } from "./types";
 import { listFiles } from "./walk";
 import { hooksInstalledProbe, LEFTHOOK } from "./wiring";
 
@@ -67,7 +67,7 @@ export function detectKotlinAndroid(target: string): boolean {
 	});
 }
 
-type GradleBuild = { rel: string; code: string };
+export type GradleBuild = { rel: string; code: string };
 
 /** Comments stripped so commented-out wiring does not count. */
 function readGradle(target: string, rel: string): GradleBuild {
@@ -78,29 +78,29 @@ function readGradle(target: string, rel: string): GradleBuild {
 }
 
 /** Kotlin DSL first, then Groovy. */
-function gradleBuild(target: string, base: string): GradleBuild | null {
+export function gradleBuild(target: string, base: string): GradleBuild | null {
 	const rel = [`${base}.kts`, base].find((r) => existsSync(join(target, r)));
 	return rel ? readGradle(target, rel) : null;
 }
 
-const INCLUDES_QUALITY_BUILD =
+export const INCLUDES_QUALITY_BUILD =
 	/\bincludeBuild\s*\(?\s*["']build-logic\/quality["']/;
 
 /** `id("…")` (Kotlin DSL) or `id '…'` (Groovy) in a plugins block. */
-function appliesPlugin(code: string, pluginId: string): boolean {
+export function appliesPlugin(code: string, pluginId: string): boolean {
 	const escaped = pluginId.replace(/\./g, "\\.");
 	return new RegExp(`\\bid\\s*\\(?\\s*["']${escaped}["']`).test(code);
 }
 
 /** AGP module plugin by id, or by the usual version-catalog alias names. */
-const ANDROID_MODULE =
+export const ANDROID_MODULE =
 	/["']com\.android\.(application|library)["']|\blibs\.plugins\.android[._-]?(application|library)\b/i;
 
 /** Included builds never hold app modules; build-logic/quality is the kit's own. */
 const NOT_MODULE_DIRS = new Set(["build-logic", "buildSrc", ".gradle"]);
 
 /** Every subproject build file (root excluded), comments stripped. */
-function moduleBuilds(target: string): GradleBuild[] {
+export function moduleBuilds(target: string): GradleBuild[] {
 	return listFiles(
 		target,
 		4,
@@ -171,11 +171,15 @@ export const kotlinAndroidPack: Pack = {
 	id: "kotlin-android",
 	kind: "host",
 	detect: detectKotlinAndroid,
-	contribute(_target: string, _selected: readonly string[]): Contribution {
+	contribute(
+		_target: string,
+		_selected: readonly string[],
+		opts?: ContributeOpts,
+	): Contribution {
 		return {
 			rootPlacements: [
 				...placeFiles("kotlin-android", ROOT_FILES),
-				...sharedPlacements("kotlin-android"),
+				...sharedPlacements("kotlin-android", opts?.profile),
 			],
 			packagePlacements: [],
 			nextSteps: postApplySteps("kotlin-android"),

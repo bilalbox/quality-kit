@@ -23,6 +23,7 @@ import {
 	type Placement,
 } from "./lib";
 import { LOCK_FILE, recordOwned } from "./lock-file";
+import { wireTarget } from "./wire";
 
 function mergePackageJson(
 	target: string,
@@ -125,6 +126,7 @@ function main(): void {
 	const argv = process.argv.slice(2);
 	const target = resolveTarget(argv);
 	const forceScripts = argv.includes("--force-scripts");
+	const wire = argv.includes("--wire");
 
 	if (!existsSync(target)) {
 		console.error(`Target not found: ${target}`);
@@ -134,7 +136,7 @@ function main(): void {
 	const packs = resolvePacks(target, argv);
 	const profile = resolveProfile(target, argv);
 	const agentHooks = resolveAgentHooks(target, argv);
-	const state = desiredState(target, packs, { agentHooks });
+	const state = desiredState(target, packs, { agentHooks, profile });
 	refuseCollisions(state);
 	const placements = [...state.rootPlacements, ...state.packagePlacements];
 
@@ -174,6 +176,17 @@ function main(): void {
 		console.log(
 			"  (no package roots found — set quality-kit.dart.json roots)",
 		);
+	}
+
+	if (wire) {
+		const wired = wireTarget(target, state, { profile });
+		if (wired.length > 0) {
+			console.log("");
+			console.log("## wire");
+			for (const w of wired) {
+				console.log(`  ${w.action.padEnd(10)} ${w.path}`);
+			}
+		}
 	}
 
 	const lock = recordOwned(target, placements, {

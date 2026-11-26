@@ -2,9 +2,9 @@
  * Minimal AGP + Jetpack Compose application (Empty Activity shape).
  * compileSdk 36 + Compose BOM 2026.06.01 (2026.09+ needs platform 37).
  */
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { appendFragment, mergeAgentsMd, sh } from "./run";
+import { sh } from "./run";
 import type { HostSmoke } from "./types";
 
 const PKG = "dev.qualitykit.smoke";
@@ -50,18 +50,6 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
 }
 `;
-
-const APP_BUILD_WIRED = APP_BUILD.replace(
-	`plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.compose)
-}`,
-	`plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.compose)
-    id("quality-kit.android")
-}`,
-);
 
 function write(target: string, rel: string, body: string): void {
 	const path = join(target, rel);
@@ -321,62 +309,9 @@ class MainActivityTest {
 	chmodSync(join(target, "gradlew"), 0o755);
 }
 
-function wireKotlin(target: string): void {
-	writeFileSync(
-		join(target, "settings.gradle.kts"),
-		`pluginManagement {
-    includeBuild("build-logic/quality")
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-}
-
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
-}
-
-rootProject.name = "quality-kit-smoke"
-include(":app")
-`,
-	);
-
-	writeFileSync(
-		join(target, "build.gradle.kts"),
-		`plugins {
-    alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.kotlin.compose) apply false
-    id("quality-kit.root")
-}
-`,
-	);
-
-	writeFileSync(join(target, "app/build.gradle.kts"), APP_BUILD_WIRED);
-
-	appendFragment(target, "gradle.quality.properties", "gradle.properties");
-	mergeAgentsMd(target);
-	sh(target, ["lefthook", "install"]);
-	const covPath = join(target, "baselines/coverage.json");
-	if (existsSync(covPath)) {
-		const cov = JSON.parse(readFileSync(covPath, "utf-8"));
-		cov.floor = 0;
-		writeFileSync(covPath, `${JSON.stringify(cov, null, "\t")}\n`);
-	}
-	sh(target, ["./tools/quality/kotlin-android/run-format.sh", "--fix"]);
-	sh(target, ["./tools/quality/kotlin-android/screenshots.sh", "record"]);
-	// Format again: screenshot record may generate sources under build/ that
-	// are gitignored; sources we commit stay formatted from the first pass.
-	sh(target, ["./tools/quality/kotlin-android/run-format.sh", "--fix"]);
-}
-
 export const kotlinAndroidSmoke: HostSmoke = {
 	tools: ["java", "betterleaks", "osv-scanner", "lefthook", "git"],
+	adoptFlags: ["--profile", "legacy"],
 	scaffold: scaffoldComposeApp,
-	wire: wireKotlin,
 	gate: [["./tools/quality/gate.sh", "full"]],
 };

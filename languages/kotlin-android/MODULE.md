@@ -96,8 +96,8 @@ Baselines (legacy only; never for new code): `<module>/detekt-baseline.xml` (`./
 
 Everything not listed is **owned** (audit reports drift), including `config/detekt/detekt.yml` and `config/lint/lint.xml`. Shared-layer files: see [languages/shared/MODULE.md](../shared/MODULE.md).
 
-- **merge-into:** composed `AGENTS.quality.md` → `AGENTS.md` (`## Definition of Done (Mandatory Gate)`); `gradle.quality.properties` → `gradle.properties` (`kotlin.compiler.execution.strategy` and all five `qualityKit.*` keys; values may be tuned); composed `Makefile` → itself (`gate-fast:` and `gate:` targets)
-- **generated (owned):** Target `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `lefthook.yml`, `.editorconfig` (and the merge-into fragments above).
+- **merge-into:** composed `AGENTS.quality.md` → `AGENTS.md` (`## Definition of Done (Mandatory Gate)`); `gradle.quality.properties` → `gradle.properties` (`kotlin.compiler.execution.strategy` and all five `qualityKit.*` keys; values may be tuned); thin `Makefile` → itself (`-include tools/quality/quality.mk`)
+- **generated (owned):** Target `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `tools/quality/quality.mk`, `lefthook.yml`, `.editorconfig` (and the merge-into fragments above).
 
 ## Wiring probes
 
@@ -112,12 +112,9 @@ audit checks the Wiring section was done (see REFERENCE.md "Wiring probes"):
 
 `apply` prints this list as its "Next" output, so it is the only copy of these steps. Keep each step on one line.
 
-1. Wire the build (see Wiring): `settings.gradle.kts` `pluginManagement { includeBuild("build-logic/quality") }`; root `build.gradle.kts` `plugins { id("quality-kit.root") }`; each Android module `plugins { id("quality-kit.android") }` after `com.android.*`.
-2. Merge `gradle.quality.properties` → `gradle.properties`; merge `AGENTS.quality.md` → `AGENTS.md`.
-3. `./tools/quality/kotlin-android/doctor.sh`; install Betterleaks v1.9.0+ and osv-scanner (see languages/shared/MODULE.md) and lefthook; `lefthook install`.
-4. If `Makefile` already existed, add `gate` / `gate-fast` targets that call `./tools/quality/gate.sh` (composed top-level dispatcher).
-5. `./tools/quality/kotlin-android/run-format.sh --fix` (one formatting commit), then `./tools/quality/kotlin-android/screenshots.sh record` and inspect the goldens.
-6. `./tools/quality/gate.sh full` (runs `./tools/quality/kotlin-android/gate.sh full`); fix findings, or baseline legacy detekt / Lint findings deliberately.
+1. Prefer `./qk adopt --target <repo> --packs kotlin-android` (wires `settings.gradle(.kts)`, root & Android module `build.gradle(.kts)`, `gradle.properties`, `Makefile` (`-include tools/quality/quality.mk` for `gate-fast`/`gate`), and `AGENTS.md`; runs `lefthook install`, `run-format.sh --fix`, `screenshots.sh record`, `audit`, and `gate` automatically).
+2. `./tools/quality/kotlin-android/doctor.sh`; install Betterleaks v1.9.0+ and osv-scanner (see languages/shared/MODULE.md) and lefthook.
+3. If using bare `apply` instead of `adopt`: wire the Gradle files (see Wiring), merge `gradle.quality.properties` → `gradle.properties`, include `tools/quality/quality.mk` in `Makefile`, merge `AGENTS.quality.md` → `AGENTS.md`, run `lefthook install`, format, record screenshots, and run `./tools/quality/gate.sh full`.
 
 ## Pins
 

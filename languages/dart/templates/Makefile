@@ -1,7 +1,7 @@
 # quality-kit dart gates — see languages/dart/MODULE.md / AGENTS.quality.md
 SHELL := /bin/bash
-ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-QUALITY := $(ROOT)/tools/quality
+QUALITY := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+ROOT := $(abspath $(QUALITY)/../..)
 DART_Q := $(QUALITY)/dart
 
 .PHONY: gate gate-fast gate-diff format analyze deps secrets vulns test help

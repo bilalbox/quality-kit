@@ -21,31 +21,35 @@ export type RunSmokeOptions = {
 	workParent?: string;
 	/** Keep the Target after success (default: delete on success). */
 	keep?: boolean;
-	/** Test seam: replace apply. Default runs `scripts/apply.ts --packs <pack>`. */
+	/** Test seam: replace `./qk adopt`. */
+	adopt?: (target: string) => void;
+	/** Test seam: replace legacy apply step (when provided, runs apply → wire → audit). */
 	apply?: (target: string) => void;
-	/** Test seam: replace audit. Default runs `scripts/audit.ts --packs <pack>`. */
+	/** Test seam: replace audit. Default runs `./qk audit --packs <pack>`. */
 	audit?: (target: string) => void;
 };
 
-function defaultApply(kitRoot: string, pack: PackId, target: string): void {
+function defaultAdopt(
+	kitRoot: string,
+	pack: PackId,
+	target: string,
+	extraFlags: readonly string[] = [],
+): void {
 	sh(kitRoot, [
-		"pnpm",
-		"exec",
-		"tsx",
-		"scripts/apply.ts",
+		join(kitRoot, "qk"),
+		"adopt",
 		"--target",
 		target,
 		"--packs",
 		pack,
+		...extraFlags,
 	]);
 }
 
 function defaultAudit(kitRoot: string, pack: PackId, target: string): void {
 	sh(kitRoot, [
-		"pnpm",
-		"exec",
-		"tsx",
-		"scripts/audit.ts",
+		join(kitRoot, "qk"),
+		"audit",
 		"--target",
 		target,
 		"--packs",
@@ -88,9 +92,18 @@ export function runSmoke(opts: RunSmokeOptions): string {
 		sh(target, ["git", "config", "user.email", "smoke@quality-kit.local"]);
 		sh(target, ["git", "config", "user.name", "quality-kit smoke"]);
 
-		(opts.apply ?? ((t) => defaultApply(kitRoot, pack, t)))(target);
-		smoke.wire(target);
-		(opts.audit ?? ((t) => defaultAudit(kitRoot, pack, t)))(target);
+		if (opts.apply) {
+			opts.apply(target);
+			smoke.wire?.(target);
+			(opts.audit ?? ((t) => defaultAudit(kitRoot, pack, t)))(target);
+		} else {
+			(
+				opts.adopt ??
+				((t) => defaultAdopt(kitRoot, pack, t, smoke.adoptFlags))
+			)(target);
+			smoke.wire?.(target);
+			if (opts.audit) opts.audit(target);
+		}
 
 		for (const argv of smoke.gate) {
 			sh(target, argv, ciEnv());

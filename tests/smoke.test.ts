@@ -85,3 +85,39 @@ test("runSmoke: applies, wires, audits, then runs gate commands", () => {
 	);
 	assert.equal(readFileSync(join(target, "gate.out"), "utf8").trim(), "gate-ok");
 });
+
+test("runSmoke: dogfoods adopt by default when apply seam is omitted", () => {
+	const workParent = mkdtempSync(join(tmpdir(), "qk-smoke-"));
+	const seen: string[] = [];
+	const smoke: HostSmoke = {
+		tools: ["git"],
+		scaffold(target) {
+			seen.push("scaffold");
+			mkdirSync(target, { recursive: true });
+		},
+		gate: [["sh", "-c", "echo gate-ok > gate.out"]],
+	};
+
+	const target = runSmoke({
+		pack: "python",
+		smoke,
+		kitRoot,
+		workParent,
+		adopt: () => {
+			seen.push("adopt");
+		},
+		keep: true,
+	});
+	assert.deepEqual(seen, ["scaffold", "adopt"]);
+	assert.equal(readFileSync(join(target, "gate.out"), "utf8").trim(), "gate-ok");
+});
+
+test("smoke registry: all Host smokes dogfood ./qk adopt (no bespoke wire glue)", () => {
+	for (const [id, smoke] of Object.entries(HOST_SMOKES)) {
+		assert.equal(
+			smoke?.wire,
+			undefined,
+			`${id} smoke should dogfood ./qk adopt instead of bespoke wire()`,
+		);
+	}
+});

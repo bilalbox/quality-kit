@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { packTemplatesRoot, readText } from "../kit-fs";
+import type { AdoptionProfile } from "../lock-file";
+import { deriveTachToml } from "./derived-seeds";
 import { effectiveKind } from "./effective-kind";
 import { type PlacementKindDecl, placeFiles } from "./placements";
 import { postApplySteps } from "./post-apply";
 import { sharedPlacements } from "./shared";
-import type { Contribution, Pack, PackId } from "./types";
+import type { ContributeOpts, Contribution, Pack, PackId } from "./types";
 import { PYTHON_HELPER_DIRS, walkFiles } from "./walk";
 import { hooksInstalledProbe, LEFTHOOK } from "./wiring";
 
@@ -54,13 +56,20 @@ export function detectPythonProduct(target: string): boolean {
 	});
 }
 
-function fragmentContribution(): Contribution {
+function commonPlacements(target: string) {
+	const tachContent = deriveTachToml(target);
+	return placeFiles("python", COMMON_FILES).map((p) =>
+		p.targetRel === "tach.toml" ? { ...p, content: tachContent } : p,
+	);
+}
+
+function fragmentContribution(target: string): Contribution {
 	const scripts = JSON.parse(
 		readText(join(packTemplatesRoot("python"), "package.scripts.json")),
 	) as Record<string, string>;
 
 	return {
-		rootPlacements: placeFiles("python", COMMON_FILES),
+		rootPlacements: commonPlacements(target),
 		packagePlacements: [],
 		packageJson: {
 			scripts,
@@ -71,12 +80,15 @@ function fragmentContribution(): Contribution {
 	};
 }
 
-function hostContribution(): Contribution {
+function hostContribution(
+	target: string,
+	profile: AdoptionProfile = "legacy",
+): Contribution {
 	return {
 		rootPlacements: [
-			...placeFiles("python", COMMON_FILES),
+			...commonPlacements(target),
 			...placeFiles("python", HOST_FILES),
-			...sharedPlacements("python"),
+			...sharedPlacements("python", profile),
 		],
 		packagePlacements: [],
 		nextSteps: postApplySteps("python"),
@@ -90,9 +102,13 @@ export const pythonPack: Pack = {
 	detect(target: string): boolean {
 		return detectPythonProduct(target);
 	},
-	contribute(_target: string, selected: readonly PackId[]): Contribution {
+	contribute(
+		target: string,
+		selected: readonly PackId[],
+		opts?: ContributeOpts,
+	): Contribution {
 		return effectiveKind("python", selected) === "fragment"
-			? fragmentContribution()
-			: hostContribution();
+			? fragmentContribution(target)
+			: hostContribution(target, opts?.profile);
 	},
 };

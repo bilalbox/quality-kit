@@ -40,8 +40,12 @@ How audit judges a Placement. One of three:
 _Avoid_: file type, mode, policy
 
 **Generated Placement**:
-An owned Placement whose Desired content is computed at Desired-state time (`content` string) rather than read from a template file. Today: the composed `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `lefthook.yml`, `.editorconfig`, `AGENTS.quality.md`, and `Makefile` for selected Host Packs.
+An owned Placement whose Desired content is computed at Desired-state time (`content` string) rather than read from a template file. Today: the composed `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `tools/quality/quality.mk`, `lefthook.yml`, `.editorconfig`, `AGENTS.quality.md` (fenced), and thin `Makefile` include for selected Host Packs.
 _Avoid_: virtual placement, synthetic template
+
+**Derived Seed**:
+A **seed** Placement whose initial content is computed from inspecting the Target (and **Adoption profile**) at Desired-state time rather than copied verbatim from a static template. Today: Python `tach.toml` (detected `src/<pkg>` or flat package layout), js-ts `biome.complexity.json` and `rev-dep.config.json` (workspace/source-root detection + profile complexity cap), and Shared-layer `baselines/coverage.json` (profile coverage floor).
+_Avoid_: dynamic seed, generated template, smart seed
 
 **Namespaced Host scripts**:
 Each Host Pack's bash gate helpers live under `tools/quality/<pack>/` so multiple Hosts coexist (python, dart, kotlin-android). Shared-layer scripts stay at `tools/quality/` (`run-secret-scan.sh`, `install-betterleaks.sh`). The composed top-level `tools/quality/gate.sh` dispatches to every selected Host.

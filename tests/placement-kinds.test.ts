@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { desiredState, diffAgainst } from "../scripts/desired-state";
-import { kitRoot, packTemplatesRoot } from "../scripts/kit-fs";
+import { kitRoot, packTemplatesRoot, placementContent } from "../scripts/kit-fs";
 import { PACK_IDS, type PackId } from "../scripts/packs";
 import { wireHooks, wireKotlinBuild } from "./wired-target";
 
@@ -141,7 +141,7 @@ test("audit: wired dart Target with tuned roots config and merged content is gre
 	writeFileSync(join(target, "app", "pubspec.yaml"), "name: app\n");
 	writeFileSync(
 		join(target, "Makefile"),
-		"build:\n\techo hi\n\ngate-fast:\n\t./tools/quality/gate.sh fast\n\ngate:\n\t./tools/quality/gate.sh full\n",
+		"build:\n\techo hi\n\n-include tools/quality/quality.mk\n",
 	);
 	runKit("apply", target, "dart");
 
@@ -198,10 +198,9 @@ test("every merge-into fragment, copied verbatim into its dest, counts as merged
 		const target = tempTarget();
 		for (const p of desiredState(target, [id]).rootPlacements) {
 			if (p.kind !== "merge-into") continue;
-			cpSync(
-				join(packTemplatesRoot(p.pack), p.templateRel),
-				join(target, p.mergeInto.dest),
-			);
+			const content = placementContent(p);
+			assert.ok(content !== null, `${id}: ${p.templateRel} has content`);
+			writeFileSync(join(target, p.mergeInto.dest), content);
 			assert.equal(
 				finding(target, [id], p.targetRel)?.status,
 				"merged",

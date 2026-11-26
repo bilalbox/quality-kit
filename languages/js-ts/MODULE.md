@@ -135,12 +135,6 @@ audit checks (see REFERENCE.md "Wiring probes"):
 
 `apply` prints this list as its "Next" output, so it is the only copy of these steps. Keep each step on one line.
 
-1. Adjust `rev-dep.config.json` entry points / `moduleBoundaries`.
-2. If `pnpm-workspace.yaml` already existed, merge `allowBuilds.esbuild`.
-3. Install Betterleaks v1 and osv-scanner on the host (see languages/shared/MODULE.md).
-4. `pnpm install`.
-5. Seed complexity: `pnpm lint:complexity -- --update`.
-6. Seed rev-dep: `pnpm lint:graph -- --update-snapshot` (creates `.rev-dep.*.json`; do not hand-write).
-7. Seed coverage: `pnpm lint:coverage -- --update` (requires a working `test` script; legacy may set `baselines/coverage.json` `floor` to 0 first).
-8. Merge `AGENTS.quality.md` into `AGENTS.md`.
-9. Biome cleanup: `pnpm fix` as a one-off commit, then baseline the rest with `pnpm lint -- --update` (see Biome diagnostics → Legacy adoption).
+1. Prefer `./qk adopt --target <repo> --packs js-ts` (runs `--wire` merges, `pnpm install`, `pnpm fix`, legacy baseline seeding, `audit`, and `gate` automatically).
+2. Install Betterleaks v1 and osv-scanner on the host (see languages/shared/MODULE.md).
+3. If using bare `apply` instead of `adopt`: run `pnpm install`, merge `AGENTS.quality.md` → `AGENTS.md`, `allowBuilds.esbuild` into `pnpm-workspace.yaml`, and seed ratchets (`pnpm lint:complexity -- --update`, `pnpm lint:graph -- --update-snapshot`, `pnpm fix`, `pnpm lint -- --update`, `pnpm lint:coverage -- --update`).

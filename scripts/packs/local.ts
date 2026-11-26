@@ -7,7 +7,11 @@
  * and re-exports the public composition surface for callers/tests.
  */
 
-import { agentsAgentHooksSection, composeAgentsQuality } from "./compose-agents";
+import {
+	agentsAgentHooksSection,
+	composeAgentsQuality,
+	wrapAgentsFence,
+} from "./compose-agents";
 import {
 	composeAgentHooksSettings,
 	composeAgentHooksSh,
@@ -16,7 +20,11 @@ import {
 import { composeEditorconfig } from "./compose-editorconfig";
 import { composeGateSh } from "./compose-gate";
 import { composeLefthook } from "./compose-lefthook";
-import { composeMakefile } from "./compose-makefile";
+import {
+	composeMakefile,
+	MAKEFILE_INCLUDE_LINE,
+	THIN_MAKEFILE,
+} from "./compose-makefile";
 import {
 	bashGateHostsOf,
 	lefthookHostsOf,
@@ -104,7 +112,7 @@ export function composedLocalPlacements(
 		targetRel: "AGENTS.quality.md",
 		kind: "merge-into",
 		mergeInto: AGENTS_MD,
-		content: agentsContent,
+		content: wrapAgentsFence(agentsContent),
 	});
 
 	const bash = bashGateHostsOf(packs);
@@ -128,13 +136,20 @@ export function composedLocalPlacements(
 				composeLefthook(packs),
 			),
 		);
+		out.push(
+			ownedGenerated(
+				lefthook[0]!,
+				"tools/quality/quality.mk",
+				composeMakefile(packs),
+			),
+		);
 		out.push({
 			pack: lefthook[0]!,
 			templateRel: "Makefile",
 			targetRel: "Makefile",
 			kind: "merge-into",
-			mergeInto: { dest: "Makefile", markers: ["gate-fast:", "gate:"] },
-			content: composeMakefile(packs),
+			mergeInto: { dest: "Makefile", markers: [MAKEFILE_INCLUDE_LINE] },
+			content: THIN_MAKEFILE,
 		});
 	}
 

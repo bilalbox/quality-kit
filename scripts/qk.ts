@@ -20,6 +20,10 @@ const COMMANDS: Record<string, { script: string; summary: string }> = {
 		script: "scripts/apply.ts",
 		summary: "Copy missing Placements and merge package.json into Target",
 	},
+	adopt: {
+		script: "scripts/adopt.ts",
+		summary: "End-to-end deterministic adoption (apply --wire, install, format, baseline, audit, gate)",
+	},
 	upgrade: {
 		script: "scripts/upgrade.ts",
 		summary: "Update stale owned Placements in Target",
@@ -46,7 +50,6 @@ function usageText(): string {
 		...Object.entries(COMMANDS).map(
 			([name, { summary }]) => `  ${name.padEnd(16)} ${summary}`,
 		),
-		`  ${"adopt".padEnd(16)} (reserved for #34 — use "./qk apply" for now)`,
 	];
 	return lines.join("\n");
 }
@@ -63,13 +66,6 @@ function main(): void {
 			process.exit(0);
 		}
 		console.error(usageText());
-		process.exit(2);
-	}
-
-	if (subcommand === "adopt") {
-		console.error(
-			'Subcommand "adopt" is reserved (not yet implemented); use "./qk apply" for now.',
-		);
 		process.exit(2);
 	}
 

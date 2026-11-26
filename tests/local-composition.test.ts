@@ -229,6 +229,7 @@ test("apply: dart,kotlin-android writes both Host gates and composed entrypoints
 			"install-betterleaks.sh",
 			"install-osv-scanner.sh",
 			"kotlin-android",
+			"quality.mk",
 			"ratchets",
 			"run-coverage-ratchet.sh",
 			"run-file-size-ratchet.sh",

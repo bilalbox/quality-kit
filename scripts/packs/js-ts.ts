@@ -1,11 +1,21 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { packTemplatesRoot, readText } from "../kit-fs";
+import {
+	deriveBiomeComplexityJson,
+	deriveRevDepConfigJson,
+} from "./derived-seeds";
 import { type PlacementKindDecl, placeFiles } from "./placements";
 import { postApplySteps } from "./post-apply";
 import { sharedPlacements } from "./shared";
 import { lefthookHostsOf } from "./local";
-import type { Contribution, Pack, PackId, WiringProbe } from "./types";
+import type {
+	ContributeOpts,
+	Contribution,
+	Pack,
+	PackId,
+	WiringProbe,
+} from "./types";
 import { HUSKY, LEFTHOOK, hooksInstalledProbe } from "./wiring";
 
 /** Shared root files (.editorconfig, AGENTS) are composed; husky only when no lefthook Host. */
@@ -92,7 +102,12 @@ export const jsTsPack: Pack = {
 			return true;
 		}
 	},
-	contribute(_target: string, selected: readonly PackId[]): Contribution {
+	contribute(
+		target: string,
+		selected: readonly PackId[],
+		opts?: ContributeOpts,
+	): Contribution {
+		const profile = opts?.profile ?? "legacy";
 		const scripts = JSON.parse(readText(manifest("package.scripts.json"))) as Record<
 			string,
 			string
@@ -112,11 +127,23 @@ export const jsTsPack: Pack = {
 			? hooksInstalledProbe(LEFTHOOK)
 			: hooksInstalledProbe(HUSKY);
 
+		const biomeComplexity = deriveBiomeComplexityJson(target, profile);
+		const revDepConfig = deriveRevDepConfigJson(target);
+		const rootFiles = placeFiles("js-ts", ROOT_FILES).map((p) => {
+			if (p.targetRel === "biome.complexity.json") {
+				return { ...p, content: biomeComplexity };
+			}
+			if (p.targetRel === "rev-dep.config.json") {
+				return { ...p, content: revDepConfig };
+			}
+			return p;
+		});
+
 		return {
 			rootPlacements: [
-				...placeFiles("js-ts", ROOT_FILES),
+				...rootFiles,
 				...husky,
-				...sharedPlacements("js-ts"),
+				...sharedPlacements("js-ts", profile),
 			],
 			packagePlacements: [],
 			packageJson: {

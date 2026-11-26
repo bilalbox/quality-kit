@@ -1,7 +1,7 @@
 # quality-kit python gates — see languages/python/MODULE.md / AGENTS.quality.md
 SHELL := /bin/bash
-ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
-QUALITY := $(ROOT)/tools/quality
+QUALITY := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+ROOT := $(abspath $(QUALITY)/../..)
 PY_Q := $(QUALITY)/python
 
 .PHONY: gate gate-fast gate-diff format lint types boundaries deadcode secrets vulns coverage test help

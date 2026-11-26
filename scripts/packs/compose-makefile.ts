@@ -6,6 +6,9 @@ import {
 } from "./local-hosts";
 import type { PackId } from "./types";
 
+export const MAKEFILE_INCLUDE_LINE = "-include tools/quality/quality.mk";
+export const THIN_MAKEFILE = `# quality-kit targets (owned in tools/quality/quality.mk)\n${MAKEFILE_INCLUDE_LINE}\n`;
+
 /** Union Host Makefile targets; gate / gate-fast always call the composed top-level gate. */
 export function composeMakefile(
 	hosts: readonly PackId[],
@@ -23,8 +26,8 @@ export function composeMakefile(
 	const lines = [
 		`# quality-kit composed gates (${makefileHosts.join(" + ")}) — see AGENTS.quality.md`,
 		"SHELL := /bin/bash",
-		"ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))",
-		"QUALITY := $(ROOT)/tools/quality",
+		"QUALITY := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))",
+		"ROOT := $(abspath $(QUALITY)/../..)",
 		"",
 		".PHONY: gate gate-fast gate-diff format secrets vulns help",
 		"",

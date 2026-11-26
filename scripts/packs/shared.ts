@@ -1,3 +1,6 @@
+import { join } from "node:path";
+import { readText, sharedTemplatesRoot } from "../kit-fs";
+import type { AdoptionProfile } from "../lock-file";
 import { type PlacementKindDecl, placeFiles } from "./placements";
 import type { PackId, Placement } from "./types";
 
@@ -25,8 +28,21 @@ const SHARED_FILES: Record<string, PlacementKindDecl> = {
 };
 
 /** The shared layer as Placements contributed by `host`. */
-export function sharedPlacements(host: PackId): Placement[] {
-	return placeFiles(host, SHARED_FILES).map((p) => ({ ...p, shared: true }));
+export function sharedPlacements(
+	host: PackId,
+	profile: AdoptionProfile = "legacy",
+): Placement[] {
+	const coverageSeed = JSON.parse(
+		readText(join(sharedTemplatesRoot, "baselines/coverage.json")),
+	) as { version: number; worseWhen: string; floor: number; findings: unknown[] };
+	coverageSeed.floor = profile === "greenfield" ? 80 : 0;
+	const coverageContent = `${JSON.stringify(coverageSeed, null, "\t")}\n`;
+
+	return placeFiles(host, SHARED_FILES).map((p) =>
+		p.targetRel === "baselines/coverage.json"
+			? { ...p, shared: true, content: coverageContent }
+			: { ...p, shared: true },
+	);
 }
 
 /** Where a Placement (or its finding) comes from, for apply/audit output. */

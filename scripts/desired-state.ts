@@ -8,7 +8,7 @@ import {
 	relToKit,
 	templatePath,
 } from "./kit-fs";
-import { readLock, type LockRead } from "./lock-file";
+import { readLock, type AdoptionProfile, type LockRead } from "./lock-file";
 import {
 	PACKS,
 	resolveDartRoots,
@@ -25,7 +25,9 @@ import {
 	type ComposeLocalPlacementsOpts,
 } from "./packs/local";
 
-export type DesiredStateOpts = ComposeLocalPlacementsOpts;
+export type DesiredStateOpts = ComposeLocalPlacementsOpts & {
+	profile?: AdoptionProfile;
+};
 
 export type DesiredPackageJson = {
 	scripts: Record<string, string>;
@@ -196,7 +198,9 @@ export function desiredState(
 	const probes: PackProbe[] = [];
 
 	for (const id of packs) {
-		const contrib = PACKS[id].contribute(target, packs);
+		const contrib = PACKS[id].contribute(target, packs, {
+			profile: opts.profile,
+		});
 		mergePlacements(
 			claimed,
 			collisions,

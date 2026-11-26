@@ -1,3 +1,5 @@
+import type { AdoptionProfile } from "../lock-file";
+
 export const PACK_IDS = ["js-ts", "python", "rust", "dart", "kotlin-android"] as const;
 export type PackId = (typeof PACK_IDS)[number];
 
@@ -75,9 +77,17 @@ export type Contribution = {
 	probes: readonly WiringProbe[];
 };
 
+export type ContributeOpts = {
+	profile?: AdoptionProfile;
+};
+
 export type Pack = {
 	id: PackId;
 	kind: PackKind;
 	detect(target: string): boolean;
-	contribute(target: string, selected: readonly PackId[]): Contribution;
+	contribute(
+		target: string,
+		selected: readonly PackId[],
+		opts?: ContributeOpts,
+	): Contribution;
 };

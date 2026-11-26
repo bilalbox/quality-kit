@@ -52,6 +52,15 @@ export function composeAgentsQuality(
 	return `${parts.join("\n").replace(/\n+$/, "\n")}`;
 }
 
+export const AGENTS_FENCE_START = "<!-- quality-kit:start -->";
+export const AGENTS_FENCE_END = "<!-- quality-kit:end -->";
+
+/** Wrap composed AGENTS.quality.md content in quality-kit upgrade fences. */
+export function wrapAgentsFence(content: string): string {
+	const body = content.replace(/\r\n/g, "\n").trim();
+	return `${AGENTS_FENCE_START}\n${body}\n${AGENTS_FENCE_END}\n`;
+}
+
 export function agentsAgentHooksSection(hosts: readonly PackId[]): string {
 	const gate =
 		bashGateHostsOf(hosts).length > 0

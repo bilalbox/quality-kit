@@ -97,9 +97,9 @@ function main(): void {
 	}
 
 	const packs = resolvePacks(target, argv);
-	resolveProfile(target, argv);
+	const profile = resolveProfile(target, argv);
 	const agentHooks = resolveAgentHooks(target, argv);
-	const state = desiredState(target, packs, { agentHooks });
+	const state = desiredState(target, packs, { agentHooks, profile });
 	refuseCollisions(state);
 	const report = diffAgainst(target, state);
 

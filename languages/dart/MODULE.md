@@ -92,8 +92,8 @@ Pin **5.1.0** (`dart pub global activate dependency_validator 5.1.0`). Config pe
 Everything not listed is **owned** (audit reports drift), including each package's `analysis_options.yaml`. Shared-layer files: see [languages/shared/MODULE.md](../shared/MODULE.md).
 
 - **seed:** `quality-kit.dart.json`, each package's `dart_dependency_validator.yaml`
-- **merge-into:** composed `AGENTS.quality.md` → `AGENTS.md` (`## Definition of Done (Mandatory Gate)`); composed `Makefile` → itself (`gate-fast:` and `gate:` targets)
-- **generated (owned):** Target `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `lefthook.yml`, `.editorconfig` (and the merge-into fragments above).
+- **merge-into:** composed `AGENTS.quality.md` → `AGENTS.md` (`## Definition of Done (Mandatory Gate)`); thin `Makefile` → itself (`-include tools/quality/quality.mk`)
+- **generated (owned):** Target `.github/workflows/ci.yml`, top-level `tools/quality/gate.sh`, `tools/quality/quality.mk`, `lefthook.yml`, `.editorconfig` (and the merge-into fragments above).
 
 ## Wiring probes
 
@@ -105,12 +105,9 @@ audit checks (see REFERENCE.md "Wiring probes"):
 
 `apply` prints this list as its "Next" output, so it is the only copy of these steps. Keep each step on one line.
 
-1. Set `quality-kit.dart.json` `roots` (and `flutterEnv` if the repo has one). Root Flutter apps usually keep `["."]`.
-2. Install Betterleaks v1.9.0+ and osv-scanner (see languages/shared/MODULE.md) and lefthook on the host; run `lefthook install`.
-3. If `Makefile` already existed, add `gate` / `gate-fast` targets that call `./tools/quality/gate.sh` (composed top-level dispatcher).
-4. Merge `AGENTS.quality.md` into `AGENTS.md`.
-5. Resolve **drift** deliberately (see skill Drift playbook). A stock `analysis_options.yaml` often drifts from the kit template — prefer **merge** over blind replace, and follow "Adopting on legacy code" in `languages/dart/MODULE.md` for the strict modes.
-6. `./tools/quality/gate.sh full` (runs `./tools/quality/dart/gate.sh full`).
+1. Prefer `./qk adopt --target <repo> --packs dart` (replaces unmodified stock `analysis_options.yaml`, wires `Makefile` and `AGENTS.md`, runs `lefthook install`, formats, and runs `audit` + `gate` automatically).
+2. Install Betterleaks v1.9.0+ and osv-scanner (see languages/shared/MODULE.md) and lefthook on the host.
+3. If using bare `apply` instead of `adopt`: set `quality-kit.dart.json` `roots`/`flutterEnv` if needed, include `tools/quality/quality.mk` in `Makefile`, merge `AGENTS.quality.md` → `AGENTS.md`, reconcile any customized `analysis_options.yaml` (see "Adopting on legacy code"), run `lefthook install`, and run `./tools/quality/gate.sh full`.
 
 Helper `tool/*.py` scripts do not require the python pack; adopt with `--packs dart` unless the repo has a real Python product surface.
 

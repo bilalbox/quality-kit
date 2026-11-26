@@ -21,6 +21,7 @@ import {
 	type FileStatus,
 } from "./lib";
 import { LOCK_FILE, recordOwned } from "./lock-file";
+import { upgradeFencedAgentsMd } from "./wire";
 
 function main(): void {
 	const argv = process.argv.slice(2);
@@ -34,7 +35,7 @@ function main(): void {
 	const packs = resolvePacks(target, argv);
 	const profile = resolveProfile(target, argv);
 	const agentHooks = resolveAgentHooks(target, argv);
-	const state = desiredState(target, packs, { agentHooks });
+	const state = desiredState(target, packs, { agentHooks, profile });
 	refuseCollisions(state);
 	const placements = [...state.rootPlacements, ...state.packagePlacements];
 	const report = diffAgainst(target, state);
@@ -74,6 +75,13 @@ function main(): void {
 
 	if (!dryRun) {
 		recordOwned(target, placements, { packs, profile, agentHooks });
+	}
+
+	const agentsStatus = upgradeFencedAgentsMd(target, state, dryRun);
+	if (agentsStatus === "updated" || agentsStatus === "would update") {
+		console.log("");
+		console.log("## fenced merge-into");
+		console.log(`  ${agentsStatus.padEnd(12)} AGENTS.md`);
 	}
 
 	if (byHand.length > 0) {
