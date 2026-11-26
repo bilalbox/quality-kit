@@ -52,9 +52,7 @@ export function composeAgentHooksSettings(
  * Cursor project hooks (`.cursor/hooks.json`) that call the composed
  * `tools/quality/agent-hooks.sh` for `afterFileEdit` and `stop`.
  */
-export function composeCursorHooksSettings(
-	_hosts: readonly PackId[] = [],
-): string {
+export function composeCursorHooksSettings(): string {
 	const config = {
 		version: 1,
 		hooks: {

@@ -41,6 +41,18 @@ function listDirs(dir: string): string[] {
 		.sort();
 }
 
+function renderTachModules(
+	header: readonly string[],
+	sourceRoot: string,
+	modules: readonly string[],
+): string {
+	const lines = [...header, `source_roots = ["${sourceRoot}"]`, ""];
+	for (const mod of modules) {
+		lines.push("[[modules]]", `path = "${mod}"`, "depends_on = []", "");
+	}
+	return `${lines.join("\n").trimEnd()}\n`;
+}
+
 /**
  * Derive a valid `tach.toml` for the Target's Python layout so `tach check`
  * passes out of the box without placeholder paths.
@@ -60,11 +72,7 @@ export function deriveTachToml(target: string): string {
 		existsSync(join(srcDir, name, "__init__.py")),
 	);
 	if (srcPackages.length > 0) {
-		const lines = [...header, 'source_roots = ["src"]', ""];
-		for (const pkg of srcPackages) {
-			lines.push("[[modules]]", `path = "${pkg}"`, "depends_on = []", "");
-		}
-		return `${lines.join("\n").trimEnd()}\n`;
+		return renderTachModules(header, "src", srcPackages);
 	}
 
 	// 2. Flat `<pkg>/__init__.py` layout at Target root.
@@ -74,11 +82,7 @@ export function deriveTachToml(target: string): string {
 			existsSync(join(target, name, "__init__.py")),
 	);
 	if (flatPackages.length > 0) {
-		const lines = [...header, 'source_roots = ["."]', ""];
-		for (const pkg of flatPackages) {
-			lines.push("[[modules]]", `path = "${pkg}"`, "depends_on = []", "");
-		}
-		return `${lines.join("\n").trimEnd()}\n`;
+		return renderTachModules(header, ".", flatPackages);
 	}
 
 	// 3. Top-level `.py` modules at Target root.
@@ -97,11 +101,7 @@ export function deriveTachToml(target: string): string {
 				.sort()
 		: [];
 	if (rootPyModules.length > 0) {
-		const lines = [...header, 'source_roots = ["."]', ""];
-		for (const mod of rootPyModules) {
-			lines.push("[[modules]]", `path = "${mod}"`, "depends_on = []", "");
-		}
-		return `${lines.join("\n").trimEnd()}\n`;
+		return renderTachModules(header, ".", rootPyModules);
 	}
 
 	// 4. Empty fallback: valid config with no placeholder path.

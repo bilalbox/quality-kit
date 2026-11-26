@@ -6,10 +6,7 @@
  * Usage: ./qk <subcommand> [flags...]
  */
 
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { kitRoot } from "./kit-fs";
+import { runKitScript } from "./tsx-runner";
 
 const COMMANDS: Record<string, { script: string; summary: string }> = {
 	audit: {
@@ -75,20 +72,8 @@ function main(): void {
 		process.exit(2);
 	}
 
-	const scriptPath = join(kitRoot, entry.script);
-	const localTsx = join(kitRoot, "node_modules", ".bin", "tsx");
 	const forwarded = rest[0] === "--" ? rest.slice(1) : rest;
-	const res = existsSync(localTsx)
-		? spawnSync(localTsx, [scriptPath, ...forwarded], { stdio: "inherit" })
-		: spawnSync("pnpm", ["--dir", kitRoot, "exec", "tsx", scriptPath, ...forwarded], {
-				stdio: "inherit",
-			});
-
-	if (res.error) {
-		console.error(res.error.message);
-		process.exit(2);
-	}
-	process.exit(res.status ?? 1);
+	process.exit(runKitScript(entry.script, forwarded));
 }
 
 main();

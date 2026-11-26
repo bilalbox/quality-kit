@@ -6,16 +6,17 @@ Copy-in templates and a skill for shared quality gates by language pack: JS/TS (
 
 ```bash
 pnpm install
-./qk audit --target ~/mycode/<repo>
-./qk apply --target ~/mycode/<repo>
-./qk apply --target ~/mycode/<repo> --packs js-ts,python
-./qk apply --target ~/mycode/<repo> --packs dart
-./qk apply --target ~/mycode/<repo> --packs kotlin-android
-./qk upgrade --target ~/mycode/<repo> [--dry-run]
+./qk audit --target ~/mycode/<dir>
+./qk adopt --target ~/mycode/<dir> [--profile greenfield|legacy]
+./qk apply --target ~/mycode/<dir>
+./qk apply --target ~/mycode/<dir> --packs js-ts,python
+./qk apply --target ~/mycode/<dir> --packs dart
+./qk apply --target ~/mycode/<dir> --packs kotlin-android
+./qk upgrade --target ~/mycode/<dir> [--dry-run]
 ./qk pins-sync
 ```
 
-`./qk` is the single CLI entrypoint (`audit`, `apply`, `upgrade`, `smoke`, `lint-templates`, `pins-sync`; `adopt` reserved). It forwards flags directly without `--` and avoids `pnpm audit` / `pnpm upgrade` builtin shadowing. Existing `package.json` scripts remain as aliases.
+`./qk` is the single CLI entrypoint (`audit`, `apply`, `adopt`, `upgrade`, `smoke`, `lint-templates`, `pins-sync`). It forwards flags directly without `--` and avoids `pnpm audit` / `pnpm upgrade` builtin shadowing. Existing `package.json` scripts remain as aliases.
 
 `upgrade` replaces owned files left untouched since apply with the current templates and lists customized ones to merge by hand.
 
@@ -42,8 +43,8 @@ When adding or renaming the skill, or moving the repo, update both links. Shared
 - `languages/kotlin-android/templates/build-logic/quality/` — Gradle convention plugins (`quality-kit.root`, `quality-kit.android`) copied into the Target
 - `scripts/packs/` — Pack adapters (detect + Contribution)
 - `scripts/desired-state.ts` — Desired state build + diff
-- `qk` / `scripts/qk.ts` — single CLI entrypoint (`audit`, `apply`, `upgrade`, `smoke`, `lint-templates`, `pins-sync`)
-- `scripts/audit.ts` / `scripts/apply.ts` / `scripts/upgrade.ts` — thin adapters over Desired state
+- `qk` / `scripts/qk.ts` — single CLI entrypoint (`audit`, `apply`, `adopt`, `upgrade`, `smoke`, `lint-templates`, `pins-sync`)
+- `scripts/audit.ts` / `scripts/apply.ts` / `scripts/adopt.ts` / `scripts/upgrade.ts` — thin adapters and deterministic adoption pipeline over Desired state
 - `scripts/lint-templates.ts` — `./qk lint-templates` (`pnpm lint:templates`): shellcheck + actionlint over templates (kit CI; see REFERENCE.md "Kit CI")
 - `docs/adr/` — architecture decision records
 - `GLOSSARY.md` — domain terms (Pack, Desired state, Target, …)

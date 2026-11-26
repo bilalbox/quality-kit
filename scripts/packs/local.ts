@@ -165,7 +165,7 @@ export function composedLocalPlacements(
 			ownedGenerated(
 				label,
 				".cursor/hooks.json",
-				composeCursorHooksSettings(packs),
+				composeCursorHooksSettings(),
 			),
 		);
 		out.push(

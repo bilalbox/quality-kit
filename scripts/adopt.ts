@@ -1,12 +1,13 @@
 /**
  * End-to-end deterministic adoption pipeline for quality-kit.
  *
- * Usage: ./qk adopt --target <repo> [--packs a,b] [--re-detect] [--python] [--profile greenfield|legacy] [--agent-hooks|--no-agent-hooks] [--force-scripts] [--no-seed-baselines] [--no-install] [--full]
+ * Usage: ./qk adopt --target <dir> [--packs a,b] [--re-detect] [--python] [--profile greenfield|legacy] [--agent-hooks|--no-agent-hooks] [--force-scripts] [--no-seed-baselines] [--no-install] [--full]
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { kitRoot, readText } from "./kit-fs";
 import {
 	resolveAgentHooks,
@@ -18,6 +19,7 @@ import {
 import { effectiveKind } from "./packs/effective-kind";
 import { bashGateHostsOf, lefthookHostsOf } from "./packs/local";
 import { listFiles, walkFiles } from "./packs/walk";
+import { runKitScript } from "./tsx-runner";
 
 function adopterEnv(): NodeJS.ProcessEnv {
 	const env = { ...process.env };
@@ -47,24 +49,6 @@ function runCmd(
 	return res.status ?? 1;
 }
 
-function runKitScript(
-	scriptRel: string,
-	args: readonly string[],
-): number {
-	const scriptPath = join(kitRoot, scriptRel);
-	const localTsx = join(kitRoot, "node_modules", ".bin", "tsx");
-	const res = existsSync(localTsx)
-		? spawnSync(localTsx, [scriptPath, ...args], { stdio: "inherit" })
-		: spawnSync("pnpm", ["--dir", kitRoot, "exec", "tsx", scriptPath, ...args], {
-				stdio: "inherit",
-			});
-	if (res.error) {
-		console.error(res.error.message);
-		return 2;
-	}
-	return res.status ?? 1;
-}
-
 function pinnedVultureVersion(): string {
 	try {
 		const pins = JSON.parse(readText(join(kitRoot, "pins.json"))) as {
@@ -77,7 +61,7 @@ function pinnedVultureVersion(): string {
 }
 
 /** True when a Kotlin/Android Target has `@Preview` composables but no recorded Roborazzi PNGs yet. */
-function needsKotlinScreenshots(target: string): boolean {
+export function needsKotlinScreenshots(target: string): boolean {
 	const hasPreview = walkFiles(target, 8, (name, fullPath) => {
 		if (!name.endsWith(".kt")) return false;
 		if (fullPath.includes("/build-logic/")) return false;
@@ -93,8 +77,76 @@ function needsKotlinScreenshots(target: string): boolean {
 		8,
 		(name) => name.endsWith(".png"),
 		(rel) => rel === "build-logic" || rel === "build" || rel === ".gradle",
-	).filter((rel) => rel.includes("roborazzi"));
+	).filter((rel) => /(?:^|\/)src\/test\/screenshots\//.test(rel));
 	return goldens.length === 0;
+}
+
+export type SeedLegacyDeps = {
+	runCmd?: (cwd: string, argv: readonly string[]) => number;
+	onPath?: (bin: string) => boolean;
+};
+
+/** Seed legacy baselines for the selected Packs. */
+export function seedLegacyBaselines(
+	target: string,
+	packs: readonly PackId[],
+	deps: SeedLegacyDeps = {},
+): void {
+	const execCmd = deps.runCmd ?? ((cwd, argv) => runCmd(cwd, argv));
+	const hasBin = deps.onPath ?? onPath;
+	const hasJsTs = packs.includes("js-ts");
+	const hasPythonHost =
+		packs.includes("python") && effectiveKind("python", packs) === "host";
+
+	if (existsSync(join(target, "tools/quality/run-file-size-ratchet.sh"))) {
+		execCmd(target, ["./tools/quality/run-file-size-ratchet.sh", "--update"]);
+	}
+	if (hasJsTs && existsSync(join(target, "node_modules")) && hasBin("pnpm")) {
+		execCmd(target, ["pnpm", "lint:complexity", "--", "--update"]);
+		execCmd(target, ["pnpm", "lint:graph", "--", "--update-snapshot"]);
+		execCmd(target, ["pnpm", "lint", "--", "--update"]);
+		execCmd(target, ["pnpm", "lint:coverage", "--", "--update"]);
+	}
+	const hasCoverageRatchet = existsSync(
+		join(target, "tools/quality/run-coverage-ratchet.sh"),
+	);
+	if (hasPythonHost && hasBin("uv")) {
+		const deadcodeRc = execCmd(target, [
+			"./tools/quality/python/run-deadcode.sh",
+		]);
+		if (deadcodeRc !== 0) {
+			const vVer = pinnedVultureVersion();
+			const wl = spawnSync(
+				"uvx",
+				[`vulture@${vVer}`, ".", "--make-whitelist"],
+				{ cwd: target, env: adopterEnv(), encoding: "utf8" },
+			);
+			if (wl.stdout) {
+				writeFileSync(join(target, "vulture_whitelist.py"), wl.stdout);
+				console.log("  seeded vulture_whitelist.py");
+			}
+		}
+		if (hasCoverageRatchet) {
+			execCmd(target, [
+				"./tools/quality/run-coverage-ratchet.sh",
+				"--update",
+				"--pack",
+				"python",
+			]);
+		}
+	}
+	if (hasCoverageRatchet) {
+		for (const hostPack of ["dart", "kotlin-android"] as const) {
+			if (packs.includes(hostPack)) {
+				execCmd(target, [
+					"./tools/quality/run-coverage-ratchet.sh",
+					"--update",
+					"--pack",
+					hostPack,
+				]);
+			}
+		}
+	}
 }
 
 function forwardCommonFlags(
@@ -203,41 +255,7 @@ function main(): void {
 	if (profile === "legacy" && !noSeedBaselines) {
 		console.log("");
 		console.log("## seed baselines (legacy)");
-		if (existsSync(join(target, "tools/quality/run-file-size-ratchet.sh"))) {
-			runCmd(target, ["./tools/quality/run-file-size-ratchet.sh", "--update"]);
-		}
-		if (hasJsTs && existsSync(join(target, "node_modules")) && onPath("pnpm")) {
-			runCmd(target, ["pnpm", "lint:complexity", "--", "--update"]);
-			runCmd(target, ["pnpm", "lint:graph", "--", "--update-snapshot"]);
-			runCmd(target, ["pnpm", "lint", "--", "--update"]);
-			runCmd(target, ["pnpm", "lint:coverage", "--", "--update"]);
-		}
-		if (hasPythonHost && onPath("uv")) {
-			const deadcodeRc = runCmd(target, [
-				"./tools/quality/python/run-deadcode.sh",
-			]);
-			if (deadcodeRc !== 0) {
-				const vVer = pinnedVultureVersion();
-				const wl = spawnSync(
-					"uvx",
-					[`vulture@${vVer}`, ".", "--make-whitelist"],
-					{ cwd: target, env: adopterEnv(), encoding: "utf8" },
-				);
-				if (wl.stdout) {
-					writeFileSync(join(target, "vulture_whitelist.py"), wl.stdout);
-					console.log("  seeded vulture_whitelist.py");
-				}
-			}
-			if (existsSync(join(target, "tools/quality/run-coverage-ratchet.sh"))) {
-				runCmd(target, ["./tools/quality/run-coverage-ratchet.sh", "--update"]);
-			}
-		}
-		if (
-			(hasDart || hasKotlin) &&
-			existsSync(join(target, "tools/quality/run-coverage-ratchet.sh"))
-		) {
-			runCmd(target, ["./tools/quality/run-coverage-ratchet.sh", "--update"]);
-		}
+		seedLegacyBaselines(target, packs);
 	}
 
 	// 5. Audit + gate.
@@ -275,4 +293,16 @@ function main(): void {
 	}
 }
 
-main();
+const isDirectEntry = (() => {
+	const entry = process.argv[1];
+	if (!entry || !existsSync(entry)) return false;
+	try {
+		return realpathSync(entry) === realpathSync(fileURLToPath(import.meta.url));
+	} catch {
+		return false;
+	}
+})();
+
+if (isDirectEntry) {
+	main();
+}

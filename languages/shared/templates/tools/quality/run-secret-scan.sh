@@ -111,6 +111,12 @@ resolve_bin() {
 
 collect_diff_files() {
 	local base="${1:-HEAD}"
+	if [[ -f "${SCRIPT_DIR}/gate-lib.sh" ]]; then
+		# shellcheck source=gate-lib.sh
+		source "${SCRIPT_DIR}/gate-lib.sh"
+		quality_changed_files --base "${base}"
+		return $?
+	fi
 	if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
 		return 1
 	fi

@@ -66,7 +66,7 @@ function replaceFencedBlock(existing: string, fencedBlock: string): string | nul
 
 /**
  * Deterministically merge or update `AGENTS.md` with the fenced quality-kit block,
- * removing any leftover `AGENTS.quality.md` fragment.
+ * removing any leftover `AGENTS.quality.md` Placement.
  */
 export function wireAgentsMd(
 	target: string,
@@ -76,21 +76,21 @@ export function wireAgentsMd(
 	if (!desired) return null;
 
 	const agentsPath = join(target, "AGENTS.md");
-	const fragmentPath = join(target, "AGENTS.quality.md");
-	const removeFragment = () => {
-		if (existsSync(fragmentPath)) rmSync(fragmentPath, { force: true });
+	const placementPath = join(target, "AGENTS.quality.md");
+	const removePlacement = () => {
+		if (existsSync(placementPath)) rmSync(placementPath, { force: true });
 	};
 
 	if (!existsSync(agentsPath)) {
 		writeFileSync(agentsPath, `# AGENTS.md\n\n${desired}`);
-		removeFragment();
+		removePlacement();
 		return { path: "AGENTS.md", action: "created" };
 	}
 
 	const current = normalize(readFileSync(agentsPath, "utf8"));
 	const replaced = replaceFencedBlock(current, desired);
 	if (replaced !== null) {
-		removeFragment();
+		removePlacement();
 		if (replaced === current) {
 			return { path: "AGENTS.md", action: "unchanged" };
 		}
@@ -104,13 +104,13 @@ export function wireAgentsMd(
 			.split("\n")
 			.some((l) => l.trimStart().startsWith("## Definition of Done (Mandatory Gate)"))
 	) {
-		removeFragment();
+		removePlacement();
 		return { path: "AGENTS.md", action: "unchanged" };
 	}
 
 	const sep = current.endsWith("\n\n") ? "" : current.endsWith("\n") ? "\n" : "\n\n";
 	writeFileSync(agentsPath, `${current}${sep}${desired}`);
-	removeFragment();
+	removePlacement();
 	return { path: "AGENTS.md", action: "appended" };
 }
 
@@ -246,17 +246,17 @@ export function wireGradleProperties(
 	if (!placement) return null;
 
 	const destPath = join(target, "gradle.properties");
-	const fragmentPath = join(target, "gradle.quality.properties");
-	const templateText = existsSync(fragmentPath)
-		? normalize(readFileSync(fragmentPath, "utf8"))
+	const placementPath = join(target, "gradle.quality.properties");
+	const templateText = existsSync(placementPath)
+		? normalize(readFileSync(placementPath, "utf8"))
 		: normalize(placementContent(placement) ?? "");
-	const removeFragment = () => {
-		if (existsSync(fragmentPath)) rmSync(fragmentPath, { force: true });
+	const removePlacement = () => {
+		if (existsSync(placementPath)) rmSync(placementPath, { force: true });
 	};
 
 	if (!existsSync(destPath)) {
 		writeFileSync(destPath, templateText);
-		removeFragment();
+		removePlacement();
 		return { path: "gradle.properties", action: "created" };
 	}
 
@@ -282,7 +282,7 @@ export function wireGradleProperties(
 		}
 	}
 
-	removeFragment();
+	removePlacement();
 	if (missingLines.length === 0) {
 		return { path: "gradle.properties", action: "unchanged" };
 	}
@@ -472,6 +472,32 @@ export function wireDartStockAnalysisOptions(
 	return actions;
 }
 
+/** Advance past a Gradle comment or string literal at `index`, or return `index` unchanged. */
+function skipGradleCommentOrString(src: string, index: number): number {
+	const n = src.length;
+	const ch = src[index];
+	const next = src[index + 1];
+	if (ch === "/" && next === "/") {
+		let i = index + 2;
+		while (i < n && src[i] !== "\n") i++;
+		return i;
+	}
+	if (ch === "/" && next === "*") {
+		let i = index + 2;
+		while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i++;
+		return Math.min(n, i + 2);
+	}
+	if (ch === '"' || ch === "'") {
+		let i = index + 1;
+		while (i < n && src[i] !== ch) {
+			if (src[i] === "\\") i++;
+			i++;
+		}
+		return Math.min(n, i + 1);
+	}
+	return index;
+}
+
 /**
  * Find the `{` and matching `}` indices of a top-level Gradle block (e.g. `pluginManagement` or `plugins`),
  * skipping `//` line comments, `/* ... *\/` block comments, and string literals.
@@ -487,29 +513,12 @@ function findTopLevelGradleBlock(
 		c !== undefined && /[A-Za-z0-9_$]/.test(c);
 
 	while (i < n) {
+		const skipped = skipGradleCommentOrString(src, i);
+		if (skipped !== i) {
+			i = skipped;
+			continue;
+		}
 		const ch = src[i]!;
-		const next = src[i + 1];
-
-		if (ch === "/" && next === "/") {
-			while (i < n && src[i] !== "\n") i++;
-			continue;
-		}
-		if (ch === "/" && next === "*") {
-			i += 2;
-			while (i < n && !(src[i] === "*" && src[i + 1] === "/")) i++;
-			i += 2;
-			continue;
-		}
-		if (ch === '"' || ch === "'") {
-			const quote = ch;
-			i++;
-			while (i < n && src[i] !== quote) {
-				if (src[i] === "\\") i++;
-				i++;
-			}
-			i++;
-			continue;
-		}
 		if (ch === "{") {
 			depth++;
 			i++;
@@ -534,28 +543,12 @@ function findTopLevelGradleBlock(
 				let blockDepth = 1;
 				j++;
 				while (j < n && blockDepth > 0) {
+					const innerSkipped = skipGradleCommentOrString(src, j);
+					if (innerSkipped !== j) {
+						j = innerSkipped;
+						continue;
+					}
 					const c = src[j]!;
-					const cNext = src[j + 1];
-					if (c === "/" && cNext === "/") {
-						while (j < n && src[j] !== "\n") j++;
-						continue;
-					}
-					if (c === "/" && cNext === "*") {
-						j += 2;
-						while (j < n && !(src[j] === "*" && src[j + 1] === "/")) j++;
-						j += 2;
-						continue;
-					}
-					if (c === '"' || c === "'") {
-						const q = c;
-						j++;
-						while (j < n && src[j] !== q) {
-							if (src[j] === "\\") j++;
-							j++;
-						}
-						j++;
-						continue;
-					}
 					if (c === "{") blockDepth++;
 					else if (c === "}") {
 						blockDepth--;
@@ -594,6 +587,25 @@ function insertAtEndOfBlock(
 	return `${before}${sep}${line}\n${src.slice(closeBrace)}`;
 }
 
+function wireGradlePlugin(
+	target: string,
+	build: { rel: string; code: string },
+	pluginId: string,
+): WireAction {
+	if (appliesPlugin(build.code, pluginId)) {
+		return { path: build.rel, action: "unchanged" };
+	}
+	const isKts = build.rel.endsWith(".kts");
+	const pluginLine = isKts ? `    id("${pluginId}")` : `    id '${pluginId}'`;
+	const raw = normalize(readFileSync(join(target, build.rel), "utf8"));
+	const block = findTopLevelGradleBlock(raw, "plugins");
+	const updated = block
+		? insertAtEndOfBlock(raw, block.closeBrace, pluginLine)
+		: `plugins {\n${pluginLine}\n}\n\n${raw}`;
+	writeFileSync(join(target, build.rel), updated);
+	return { path: build.rel, action: "wired" };
+}
+
 export function wireKotlinAndroidGradle(
 	target: string,
 	state: DesiredState,
@@ -624,41 +636,13 @@ export function wireKotlinAndroidGradle(
 	// 2. root build.gradle(.kts)
 	const rootBuild = gradleBuild(target, "build.gradle");
 	if (rootBuild) {
-		if (appliesPlugin(rootBuild.code, "quality-kit.root")) {
-			actions.push({ path: rootBuild.rel, action: "unchanged" });
-		} else {
-			const isKts = rootBuild.rel.endsWith(".kts");
-			const pluginLine = isKts
-				? '    id("quality-kit.root")'
-				: "    id 'quality-kit.root'";
-			const raw = normalize(readFileSync(join(target, rootBuild.rel), "utf8"));
-			const block = findTopLevelGradleBlock(raw, "plugins");
-			const updated = block
-				? insertAtEndOfBlock(raw, block.closeBrace, pluginLine)
-				: `plugins {\n${pluginLine}\n}\n\n${raw}`;
-			writeFileSync(join(target, rootBuild.rel), updated);
-			actions.push({ path: rootBuild.rel, action: "wired" });
-		}
+		actions.push(wireGradlePlugin(target, rootBuild, "quality-kit.root"));
 	}
 
 	// 3. Android module build.gradle(.kts)
 	for (const mod of moduleBuilds(target)) {
 		if (!ANDROID_MODULE.test(mod.code)) continue;
-		if (appliesPlugin(mod.code, "quality-kit.android")) {
-			actions.push({ path: mod.rel, action: "unchanged" });
-			continue;
-		}
-		const isKts = mod.rel.endsWith(".kts");
-		const pluginLine = isKts
-			? '    id("quality-kit.android")'
-			: "    id 'quality-kit.android'";
-		const raw = normalize(readFileSync(join(target, mod.rel), "utf8"));
-		const block = findTopLevelGradleBlock(raw, "plugins");
-		const updated = block
-			? insertAtEndOfBlock(raw, block.closeBrace, pluginLine)
-			: `plugins {\n${pluginLine}\n}\n\n${raw}`;
-		writeFileSync(join(target, mod.rel), updated);
-		actions.push({ path: mod.rel, action: "wired" });
+		actions.push(wireGradlePlugin(target, mod, "quality-kit.android"));
 	}
 
 	return actions;

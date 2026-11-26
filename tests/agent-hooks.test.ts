@@ -61,7 +61,7 @@ test("compose: agent hooks settings wire PostToolUse Edit|MultiEdit|Write and St
 });
 
 test("compose: Cursor hooks settings wire afterFileEdit and stop to agent-hooks.sh", () => {
-	const config = JSON.parse(composeCursorHooksSettings(["dart"])) as {
+	const config = JSON.parse(composeCursorHooksSettings()) as {
 		version: number;
 		hooks: {
 			afterFileEdit: { command: string }[];
@@ -152,7 +152,7 @@ test("desiredState: agent hooks Placements present by default, absent when opted
 	assert.equal(settings?.kind, "owned");
 	assert.equal(settings?.content, composeAgentHooksSettings(["dart"]));
 	assert.equal(cursor?.kind, "owned");
-	assert.equal(cursor?.content, composeCursorHooksSettings(["dart"]));
+	assert.equal(cursor?.content, composeCursorHooksSettings());
 	assert.equal(script?.kind, "owned");
 	assert.equal(script?.executable, true);
 	assert.equal(script?.content, composeAgentHooksSh(["dart"]));

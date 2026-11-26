@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { needsKotlinScreenshots, seedLegacyBaselines } from "../scripts/adopt";
 import { desiredState } from "../scripts/desired-state";
 import { kitRoot } from "../scripts/kit-fs";
 
@@ -625,6 +626,71 @@ test("./qk adopt: runs apply+wire, audit, and gate and prints structured summary
 	assert.match(res.stdout, /# quality-kit adopt summary/);
 	assert.match(res.stdout, /Audit:/);
 	assert.match(res.stdout, /Gate \(fast\):/);
+});
+
+test("needsKotlinScreenshots: true when @Preview has no goldens, false once src/test/screenshots/*.png exists", () => {
+	const target = tempTarget();
+	write(
+		target,
+		"app/src/main/java/com/example/Greeting.kt",
+		"@Preview\n@Composable\nfun GreetingPreview() {}\n",
+	);
+	assert.equal(needsKotlinScreenshots(target), true);
+
+	write(target, "app/src/test/screenshots/Example.png", "png-bytes");
+	assert.equal(needsKotlinScreenshots(target), false);
+});
+
+test("seedLegacyBaselines: multi-Host seeding scopes coverage ratchet with --pack and never runs unscoped", () => {
+	const target = tempTarget();
+	write(target, "tools/quality/run-coverage-ratchet.sh", "#!/usr/bin/env bash\n");
+	write(target, "node_modules/.keep", "");
+
+	const recorded: string[][] = [];
+	const runCmd = (_cwd: string, argv: readonly string[]) => {
+		recorded.push([...argv]);
+		return 0;
+	};
+
+	seedLegacyBaselines(target, ["python", "dart", "kotlin-android"], {
+		runCmd,
+		onPath: () => true,
+	});
+	const covCalls1 = recorded.filter((c) =>
+		c[0]?.includes("run-coverage-ratchet.sh"),
+	);
+	assert.deepEqual(covCalls1, [
+		["./tools/quality/run-coverage-ratchet.sh", "--update", "--pack", "python"],
+		["./tools/quality/run-coverage-ratchet.sh", "--update", "--pack", "dart"],
+		[
+			"./tools/quality/run-coverage-ratchet.sh",
+			"--update",
+			"--pack",
+			"kotlin-android",
+		],
+	]);
+
+	recorded.length = 0;
+	seedLegacyBaselines(target, ["js-ts", "python", "dart", "kotlin-android"], {
+		runCmd,
+		onPath: () => true,
+	});
+	const covCalls2 = recorded.filter(
+		(c) =>
+			c[0]?.includes("run-coverage-ratchet.sh") ||
+			(c[0] === "pnpm" && c[1] === "lint:coverage"),
+	);
+	// python is Fragment when js-ts is co-selected, so it has no Host coverage collector.
+	assert.deepEqual(covCalls2, [
+		["pnpm", "lint:coverage", "--", "--update"],
+		["./tools/quality/run-coverage-ratchet.sh", "--update", "--pack", "dart"],
+		[
+			"./tools/quality/run-coverage-ratchet.sh",
+			"--update",
+			"--pack",
+			"kotlin-android",
+		],
+	]);
 });
 
 
