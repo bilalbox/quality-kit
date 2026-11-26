@@ -36,6 +36,18 @@ Every Host's **full** gate runs `tools/quality/run-coverage-ratchet.sh --pack <i
 
 Raising coverage passes; lowering fails the gate. Tighten with `--prune` locally (refused under `CI`). Legacy adopt: set `"floor": 0`, run the Host collector + `--update`, commit the baseline.
 
+### File-size ratchet
+
+Every Host's **fast** (and **full**) gate runs `tools/quality/run-file-size-ratchet.sh` (`pnpm lint:file-size` in `js-ts`), a zero-third-party-dependency shrink-only ratchet against `baselines/file-size.json` (uses `python3` + `compare.py`, falling back to `node` + `compare.ts`):
+
+```json
+{ "version": 1, "worseWhen": "higher", "maxLines": 500, "findings": [] }
+```
+
+- Enumerates tracked (`git ls-files`) and untracked non-ignored (`git ls-files --others --exclude-standard`) source files (`.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.py`, `.dart`, `.kt`, `.kts`, `.rs`, `.sh`).
+- Auto-excludes deleted files, symlinks, binary files, generated/build artifacts (`*.g.dart`, `*.freezed.dart`, `*.pb.dart`, `*.gen.*`, `*.min.*`, `worker-configuration.d.ts`, `**/build/**`, `**/dist/**`, `**/.dart_tool/**`, `**/node_modules/**`, `**/.venv/**`), and baselines/lockfiles/snapshots (`baselines/**`, `*.lock*`, `pnpm-lock.yaml`, `vulture_whitelist.py`, `**/fixtures/**`, `**/__snapshots__/**`).
+- Targets may add `"exclude": ["glob/..."]` in `baselines/file-size.json` or tune `maxLines` without editing `owned` scripts. Both `--update` and `--prune` preserve `maxLines` and `exclude`; `js-ts` wires `--prune` into `pnpm fix`.
+
 ### Baseline growth (CI vs PR base)
 
 `--update` / `--update-snapshot` are refused under `CI=true`, but a human can still commit a larger baseline. Every Host CI job (and each job in a composed multi-Host workflow) runs the Shared layer's `check-baseline-growth` action after checkout. It diffs HEAD against `origin/$GITHUB_BASE_REF` and **fails on added rows** (printed); removing rows passes. Ratchet JSON baselines also fail when an existing id's score moves the wrong way (**rise** for `worseWhen: higher`; **decrease** for coverage). Non-PR events skip. Deliberate growth: PR label **`allow-baseline-growth`** (workflow skips the step); local/repro: `--allow` or `ALLOW_BASELINE_GROWTH=1`.
@@ -44,7 +56,7 @@ Watched paths (absent on both sides → skip; new file on HEAD → all rows coun
 
 | Path / glob | Row identity |
 | --- | --- |
-| `baselines/complexity.json`, `baselines/biome-diagnostics.json` | `findings[].id` (+ score rise) |
+| `baselines/complexity.json`, `baselines/biome-diagnostics.json`, `baselines/file-size.json` | `findings[].id` (+ score rise) |
 | `baselines/coverage.json` | `findings[].id` (+ score **decrease**) |
 | `.rev-dep.baseline.json` | each finding under `workspaces.*.*` |
 | `.rev-dep.duplicates.json` | each `duplications[]` entry |
@@ -166,7 +178,7 @@ All three non-current states are gaps: an owned file must match the template, an
 Every Host gate (`tools/quality/<pack>/gate.sh`, or `pnpm gate:fast` / `pnpm gate` for js-ts which invoke that script) **runs every step even after a failure**, then prints a summary and exits non-zero when any step failed. Agents get the full list of broken checks in one run instead of fixing one failure per invocation.
 
 - **Summary line:** `# gate:<mode> FAILED: <step>…` (space-separated step names). Success: `# gate:<mode> ok`.
-- **Step names** are short labels printed as `==> <name>` before each command (python: `format`, `lint`, `types`, `boundaries`, `deadcode`, `secrets`, plus `vulns`/`coverage` on full; dart: `format`, `analyze`, `secrets`, `deps`, plus `vulns`/`coverage` on full; js-ts: `lint`, `secrets`, `graph`, `complexity`, `typecheck`, Fragment script names, plus `vulns`/`coverage` on full; kotlin-android: `format`, `secrets`, optional `vulns`, `gradle`, plus `coverage` on full).
+- **Step names** are short labels printed as `==> <name>` before each command (python: `format`, `lint`, `types`, `boundaries`, `deadcode`, `secrets`, `file-size`, plus `vulns`/`coverage` on full; dart: `format`, `analyze`, `secrets`, `file-size`, `deps`, plus `vulns`/`coverage` on full; js-ts: `lint`, `secrets`, `file-size`, `graph`, `complexity`, `typecheck`, Fragment script names, plus `vulns`/`coverage` on full; kotlin-android: `format`, `secrets`, `file-size`, optional `vulns`, `gradle`, plus `coverage` on full).
 - **js-ts Fragment scripts** (e.g. python `lint:py`) are appended as extra args on `gate:fast` by Desired state and become named steps inside the Host gate — not `&&`-chained after it.
 - **Top-level composed `tools/quality/gate.sh`** stays a thin dispatcher across Hosts; run-all-then-summarize lives inside each Host gate so #17 (python Host) and #20 (agent hooks → top-level `gate fast`) share one contract. Coverage (#21) is another Host step inside each Host gate, not dispatcher logic.
 

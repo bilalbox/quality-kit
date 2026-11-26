@@ -66,6 +66,7 @@ test("dart gate: two independent failures both appear in the summary", () => {
 			"tools/quality/dart/run-format.sh",
 			"tools/quality/dart/run-analyze.sh",
 			"tools/quality/run-secret-scan.sh",
+			"tools/quality/run-file-size-ratchet.sh",
 			"tools/quality/dart/run-deps.sh",
 		],
 		new Set(["run-format", "run-analyze"]),
@@ -109,6 +110,7 @@ test("js-ts gate: two independent failures both appear in the summary", () => {
 			scripts: {
 				lint: "exit 1",
 				"lint:secrets": "exit 0",
+				"lint:file-size": "exit 0",
 				"lint:graph": "exit 1",
 				"lint:complexity": "exit 0",
 				typecheck: "exit 0",
@@ -171,6 +173,7 @@ test("dart gate: passing fast gate prints compact timed lines with zero step cha
 			"tools/quality/dart/run-format.sh",
 			"tools/quality/dart/run-analyze.sh",
 			"tools/quality/run-secret-scan.sh",
+			"tools/quality/run-file-size-ratchet.sh",
 			"tools/quality/dart/run-deps.sh",
 		],
 		new Set(),
@@ -184,13 +187,14 @@ test("dart gate: passing fast gate prints compact timed lines with zero step cha
 
 	assert.equal(result.status, 0, output);
 	const lines = output.trim().split("\n");
-	assert.equal(lines.length, 6, output);
+	assert.equal(lines.length, 7, output);
 	assert.equal(lines[0], "# gate:fast");
 	assert.match(lines[1]!, /^✓ format \(\d+(\.\d+)?s\)$/);
 	assert.match(lines[2]!, /^✓ analyze \(\d+(\.\d+)?s\)$/);
 	assert.match(lines[3]!, /^✓ secrets \(\d+(\.\d+)?s\)$/);
-	assert.match(lines[4]!, /^✓ deps \(\d+(\.\d+)?s\)$/);
-	assert.equal(lines[5], "# gate:fast ok");
+	assert.match(lines[4]!, /^✓ file-size \(\d+(\.\d+)?s\)$/);
+	assert.match(lines[5]!, /^✓ deps \(\d+(\.\d+)?s\)$/);
+	assert.equal(lines[6], "# gate:fast ok");
 	assert.doesNotMatch(output, /stub /);
 });
 
@@ -212,6 +216,7 @@ test("gate-lib: failing step exceeding QUALITY_GATE_MAX_LINES keeps head + tail 
 		[
 			"tools/quality/dart/run-analyze.sh",
 			"tools/quality/run-secret-scan.sh",
+			"tools/quality/run-file-size-ratchet.sh",
 			"tools/quality/dart/run-deps.sh",
 		],
 		new Set(),
@@ -299,6 +304,7 @@ test("verbose escape hatch: --verbose and QUALITY_GATE_VERBOSE=1 bypass bufferin
 		[
 			"tools/quality/dart/run-analyze.sh",
 			"tools/quality/run-secret-scan.sh",
+			"tools/quality/run-file-size-ratchet.sh",
 			"tools/quality/dart/run-deps.sh",
 		],
 		new Set(),
@@ -372,6 +378,7 @@ test("js-ts gate: suppresses pnpm script headers on failure via pnpm --silent", 
 			scripts: {
 				lint: 'echo "actual lint error" && exit 1',
 				"lint:secrets": "exit 0",
+				"lint:file-size": "exit 0",
 				"lint:graph": "exit 0",
 				"lint:complexity": "exit 0",
 				typecheck: "exit 0",

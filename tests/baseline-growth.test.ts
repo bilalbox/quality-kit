@@ -115,6 +115,92 @@ test("baseline-growth: removing rows passes", () => {
 	assert.equal(status, 0, output);
 });
 
+test("baseline-growth: file-size.json added row or score increase fails; shrink passes", () => {
+	const repo = tempRepo();
+	write(
+		repo,
+		"baselines/file-size.json",
+		`${JSON.stringify(
+			{
+				version: 1,
+				worseWhen: "higher",
+				maxLines: 500,
+				findings: [{ id: "src/legacy.ts", score: 600 }],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	commitAll(repo, "base");
+
+	// Adding a row fails
+	write(
+		repo,
+		"baselines/file-size.json",
+		`${JSON.stringify(
+			{
+				version: 1,
+				worseWhen: "higher",
+				maxLines: 500,
+				findings: [
+					{ id: "src/legacy.ts", score: 600 },
+					{ id: "src/god.ts", score: 700 },
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	commitAll(repo, "add-row");
+	const added = check(repo, { base: "HEAD~1" });
+	assert.equal(added.status, 1, added.output);
+	assert.match(added.output, /baselines\/file-size\.json/);
+	assert.match(added.output, /src\/god\.ts/);
+
+	// Score increase fails
+	write(
+		repo,
+		"baselines/file-size.json",
+		`${JSON.stringify(
+			{
+				version: 1,
+				worseWhen: "higher",
+				maxLines: 500,
+				findings: [
+					{ id: "src/legacy.ts", score: 610 },
+					{ id: "src/god.ts", score: 700 },
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	commitAll(repo, "grow-score");
+	const grown = check(repo, { base: "HEAD~1" });
+	assert.equal(grown.status, 1, grown.output);
+	assert.match(grown.output, /src\/legacy\.ts/);
+	assert.match(grown.output, /600(?:\.0)? → 610(?:\.0)?/);
+
+	// Shrink passes
+	write(
+		repo,
+		"baselines/file-size.json",
+		`${JSON.stringify(
+			{
+				version: 1,
+				worseWhen: "higher",
+				maxLines: 500,
+				findings: [{ id: "src/legacy.ts", score: 550 }],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
+	commitAll(repo, "shrink");
+	const shrunk = check(repo, { base: "HEAD~1" });
+	assert.equal(shrunk.status, 0, shrunk.output);
+});
+
 test("baseline-growth: score increase on an existing id fails", () => {
 	const repo = tempRepo();
 	write(

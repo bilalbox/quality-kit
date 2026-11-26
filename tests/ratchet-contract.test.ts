@@ -583,3 +583,69 @@ test("shared layer does not place ratchet fixtures or ratchet-contract.test.sh i
 	const jsState = desiredState(target, ["js-ts"]);
 	assert.equal(jsState.packageJson?.scripts["test:ratchets"], undefined);
 });
+
+for (const impl of ["py", "ts"] as const) {
+	test(`ratchet metadata preservation (${impl}): --update and --prune preserve maxLines and exclude`, () => {
+		const dir = mkdtempSync(join(tmpdir(), `qk-ratchet-meta-${impl}-`));
+		const baseline = join(dir, "file-size.json");
+		const findings = join(dir, "findings.json");
+		writeFileSync(
+			baseline,
+			`${JSON.stringify(
+				{
+					version: 1,
+					worseWhen: "higher",
+					maxLines: 400,
+					exclude: ["src/legacy/**"],
+					findings: [
+						{ id: "src/stale.ts", score: 520, note: "gone" },
+						{ id: "src/big.ts", score: 650, note: "shrunk" },
+					],
+				},
+				null,
+				"\t",
+			)}\n`,
+		);
+		writeFileSync(
+			findings,
+			`${JSON.stringify({ findings: [{ id: "src/big.ts", score: 550 }] }, null, "\t")}\n`,
+		);
+
+		const pruneRes = runCompare(
+			impl,
+			["--baseline", baseline, "--findings", findings, "--prune"],
+			cleanEnv(),
+		);
+		assert.equal(pruneRes.status, 0, pruneRes.stderr);
+		const afterPrune = JSON.parse(readFileSync(baseline, "utf8")) as Record<
+			string,
+			unknown
+		>;
+		assert.equal(afterPrune.maxLines, 400);
+		assert.deepEqual(afterPrune.exclude, ["src/legacy/**"]);
+		assert.deepEqual(afterPrune.findings, [
+			{ id: "src/big.ts", score: 550, note: "shrunk" },
+		]);
+
+		writeFileSync(
+			findings,
+			`${JSON.stringify({ findings: [{ id: "src/new-big.ts", score: 610 }] }, null, "\t")}\n`,
+		);
+		const updateRes = runCompare(
+			impl,
+			["--baseline", baseline, "--findings", findings, "--update"],
+			cleanEnv(),
+		);
+		assert.equal(updateRes.status, 0, updateRes.stderr);
+		const afterUpdate = JSON.parse(readFileSync(baseline, "utf8")) as Record<
+			string,
+			unknown
+		>;
+		assert.equal(afterUpdate.maxLines, 400);
+		assert.deepEqual(afterUpdate.exclude, ["src/legacy/**"]);
+		assert.equal(
+			(afterUpdate.findings as Array<{ id: string }>)[0]?.id,
+			"src/new-big.ts",
+		);
+	});
+}

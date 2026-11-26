@@ -39,6 +39,8 @@ export type BaselineFile = {
 	worseWhen?: "higher" | "lower";
 	/** Absolute minimum score when worseWhen is "lower" (coverage). */
 	floor?: number;
+	/** Extra ratchet-specific metadata (e.g. file-size maxLines / exclude). */
+	[key: string]: unknown;
 	findings: BaselineFinding[];
 };
 
@@ -183,11 +185,10 @@ export function rewriteBaseline(
 	}
 
 	const out: BaselineFile = { version: 1, findings };
-	if ("worseWhen" in previous && previous.worseWhen !== undefined) {
-		out.worseWhen = previous.worseWhen;
-	}
-	if ("floor" in previous && previous.floor !== undefined) {
-		out.floor = previous.floor;
+	for (const [k, v] of Object.entries(previous)) {
+		if (k !== "version" && k !== "findings" && v !== undefined) {
+			out[k] = v;
+		}
 	}
 	return out;
 }
@@ -238,11 +239,10 @@ export function pruneBaseline(
 	}
 
 	const next: BaselineFile = { version: 1, findings };
-	if ("worseWhen" in previous && previous.worseWhen !== undefined) {
-		next.worseWhen = previous.worseWhen;
-	}
-	if ("floor" in previous && previous.floor !== undefined) {
-		next.floor = previous.floor;
+	for (const [k, v] of Object.entries(previous)) {
+		if (k !== "version" && k !== "findings" && v !== undefined) {
+			next[k] = v;
+		}
 	}
 
 	return { next, pruned, tightened, changed: pruned > 0 || tightened > 0 };

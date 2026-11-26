@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # quality-kit js-ts gate.
 # Usage: ./tools/quality/js-ts/gate.sh [fast|full] [--verbose] [extra-pnpm-script…]
-#   fast — lint + secrets + graph + complexity + typecheck (+ Fragment scripts)
+#   fast — lint + secrets + file-size + graph + complexity + typecheck (+ Fragment scripts)
 #   full — fast + vulns + coverage ratchet (default for CI / pre-push)
 # Every step runs even after a failure so one invocation reports everything.
 # Fragment Packs append their pnpm script names as extra args (via Desired state).
@@ -22,6 +22,7 @@ quality_gate_require_mode "[fast|full] [--verbose] [extra-pnpm-script…]"
 echo "# gate:${mode}"
 step lint pnpm --silent lint
 step secrets pnpm --silent lint:secrets
+step file-size pnpm --silent lint:file-size
 step graph pnpm --silent lint:graph
 step complexity pnpm --silent lint:complexity
 step typecheck pnpm --silent typecheck

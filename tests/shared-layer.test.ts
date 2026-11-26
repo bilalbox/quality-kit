@@ -25,11 +25,13 @@ const SHARED_FILES = [
 	".github/actions/setup-betterleaks/action.yml",
 	".github/actions/setup-osv-scanner/action.yml",
 	"osv-scanner.toml",
+	"baselines/file-size.json",
 	"tools/quality/install-betterleaks.sh",
 	"tools/quality/install-osv-scanner.sh",
 	"tools/quality/gate-lib.sh",
 	"tools/quality/run-secret-scan.sh",
 	"tools/quality/run-vuln-scan.sh",
+	"tools/quality/run-file-size-ratchet.sh",
 ];
 
 for (const host of HOSTS) {

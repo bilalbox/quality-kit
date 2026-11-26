@@ -425,15 +425,36 @@ test("js-ts fix: resolving a baselined Biome diagnostic or complexity entry auto
 			"\t",
 		)}\n`,
 	);
+	writeFileSync(
+		join(target, "baselines/file-size.json"),
+		`${JSON.stringify(
+			{
+				version: 1,
+				worseWhen: "higher",
+				maxLines: 500,
+				findings: [
+					{
+						id: "src/clean.ts",
+						score: 620,
+						note: "resolved",
+					},
+				],
+			},
+			null,
+			"\t",
+		)}\n`,
+	);
 
 	const fix = pnpm(target, ["fix"]);
 	assert.equal(fix.status, 0, fix.output);
 
-	// Very next lint and lint:complexity pass in one turn with empty baselines.
+	// Very next lint, lint:complexity, and lint:file-size pass in one turn with empty baselines.
 	const lint = pnpm(target, ["lint"]);
 	const complexity = pnpm(target, ["lint:complexity"]);
+	const fileSize = pnpm(target, ["lint:file-size"]);
 	assert.equal(lint.status, 0, lint.output);
 	assert.equal(complexity.status, 0, complexity.output);
+	assert.equal(fileSize.status, 0, fileSize.output);
 
 	const biomeBase = JSON.parse(
 		readFileSync(join(target, "baselines/biome-diagnostics.json"), "utf8"),
@@ -441,6 +462,10 @@ test("js-ts fix: resolving a baselined Biome diagnostic or complexity entry auto
 	const complexityBase = JSON.parse(
 		readFileSync(join(target, "baselines/complexity.json"), "utf8"),
 	) as { findings: unknown[] };
+	const fileSizeBase = JSON.parse(
+		readFileSync(join(target, "baselines/file-size.json"), "utf8"),
+	) as { findings: unknown[] };
 	assert.deepEqual(biomeBase.findings, []);
 	assert.deepEqual(complexityBase.findings, []);
+	assert.deepEqual(fileSizeBase.findings, []);
 });

@@ -217,6 +217,7 @@ test("apply: dart,kotlin-android writes both Host gates and composed entrypoints
 			"kotlin-android",
 			"ratchets",
 			"run-coverage-ratchet.sh",
+			"run-file-size-ratchet.sh",
 			"run-secret-scan.sh",
 			"run-vuln-scan.sh",
 		].sort(),

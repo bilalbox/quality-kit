@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # quality-kit kotlin-android gate.
 # Usage: ./tools/quality/kotlin-android/gate.sh [fast|full] [--verbose]
-#   fast — ktfmt + secrets + qualityFast (detekt, compile main + unit tests)
-#   full — ktfmt + secrets + qualityFull (fast + lint, unit/screenshot tests,
+#   fast — ktfmt + secrets + file-size + qualityFast (detekt, compile main + unit tests)
+#   full — ktfmt + secrets + file-size + qualityFull (fast + lint, unit/screenshot tests,
 #          Kover, buildHealth). Default for CI / pre-push.
 # Every step runs even after a failure so one invocation reports everything.
 # Local multi-Host Targets use the composed ./tools/quality/gate.sh instead.
@@ -34,6 +34,7 @@ trap 'rm -f "${marker}"; quality_gate_cleanup' EXIT
 echo "# gate:${mode}"
 step format "${SCRIPT_DIR}/run-format.sh"
 step secrets "${SCRIPT_DIR}/../run-secret-scan.sh"
+step file-size "${SCRIPT_DIR}/../run-file-size-ratchet.sh"
 if [[ "${mode}" == "full" ]]; then
 	step vulns "${SCRIPT_DIR}/../run-vuln-scan.sh"
 fi

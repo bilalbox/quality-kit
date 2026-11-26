@@ -1,0 +1,6 @@
+{
+	"version": 1,
+	"worseWhen": "higher",
+	"maxLines": 500,
+	"findings": []
+}

@@ -121,10 +121,9 @@ def rewrite_baseline(previous: dict[str, Any], current: list[dict[str, Any]]) ->
         findings.append(row)
 
     out: dict[str, Any] = {"version": 1, "findings": findings}
-    if "worseWhen" in previous:
-        out["worseWhen"] = previous["worseWhen"]
-    if "floor" in previous:
-        out["floor"] = previous["floor"]
+    for k, v in previous.items():
+        if k not in ("version", "findings"):
+            out[k] = v
     return out
 
 
@@ -166,10 +165,9 @@ def prune_baseline(
         findings.append(row)
 
     next_b: dict[str, Any] = {"version": 1, "findings": findings}
-    if "worseWhen" in previous:
-        next_b["worseWhen"] = previous["worseWhen"]
-    if "floor" in previous:
-        next_b["floor"] = previous["floor"]
+    for k, v in previous.items():
+        if k not in ("version", "findings"):
+            next_b[k] = v
     return next_b, pruned, tightened, (pruned > 0 or tightened > 0)
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # quality-kit dart gate.
 # Usage: ./tools/quality/dart/gate.sh [fast|full] [--verbose]
-#   fast — format + analyze + secrets + deps
+#   fast — format + analyze + secrets + file-size + deps
 #   full — fast + vulns + coverage ratchet (default for CI / pre-push)
 # Every step runs even after a failure so one invocation reports everything.
 # Local multi-Host Targets use the composed ./tools/quality/gate.sh instead.
@@ -20,6 +20,7 @@ echo "# gate:${mode}"
 step format "${SCRIPT_DIR}/run-format.sh"
 step analyze "${SCRIPT_DIR}/run-analyze.sh"
 step secrets "${SCRIPT_DIR}/../run-secret-scan.sh"
+step file-size "${SCRIPT_DIR}/../run-file-size-ratchet.sh"
 step deps "${SCRIPT_DIR}/run-deps.sh"
 
 if [[ "${mode}" == "full" ]]; then

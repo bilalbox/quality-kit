@@ -19,8 +19,10 @@ Shared Placements carry `shared: true`, resolve their template here (`templatePa
 | `tools/quality/check-baseline-growth.sh` | owned |
 | `tools/quality/run-vuln-scan.sh` | owned |
 | `tools/quality/run-coverage-ratchet.sh` | owned |
+| `tools/quality/run-file-size-ratchet.sh` | owned |
 | `tools/quality/ratchets/*` (`compare.py`, `compare.ts`, `run-tool.ts`) | owned |
 | `baselines/coverage.json` | seed |
+| `baselines/file-size.json` | seed |
 
 Each Host adds its own **Pack allowlist**, `.betterleaks.d/<pack>.toml` (owned), from its own templates.
 
@@ -65,6 +67,10 @@ See [ADR-0002](../../docs/adr/0002-shared-layer-security-and-installers.md) for 
 ## Coverage ratchet
 
 Shared runner: `tools/quality/run-coverage-ratchet.sh` → Host `tools/quality/<pack>/collect-coverage.sh` → `ratchets/compare.py` against `baselines/coverage.json`. Contract and floor defaults: REFERENCE.md "Coverage ratchet". Every Host (js-ts, python, dart, kotlin-android) places a collector beside its namespaced gate scripts.
+
+## File-size ratchet
+
+Shared runner: `tools/quality/run-file-size-ratchet.sh [--update|--prune]` against `baselines/file-size.json` (`maxLines` default `500`, optional `"exclude": ["glob/..."]`). Uses `python3` (+ `compare.py`) or `node` (+ `compare.ts`) with zero third-party dependencies, enumerates tracked and untracked non-ignored source files across Packs, auto-excludes generated/build/baseline/fixture/snapshot/lockfile/binary/symlink files, and enforces the shared shrink-only ratchet contract. Wired as `step file-size` into every Host's `gate.sh` (`fast` and `full`), into `js-ts` `pnpm fix` (`--prune`), and into `check-baseline-growth.sh`. Details: REFERENCE.md "File-size ratchet".
 
 ## Dependency vulns (osv-scanner)
 
