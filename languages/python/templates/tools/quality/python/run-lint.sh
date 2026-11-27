@@ -12,6 +12,6 @@ else
 	uvx ruff@0.17.2 check . || rc=$?
 fi
 if ((rc != 0)); then
-	echo 'fix: run `uvx ruff@0.17.2 check --fix .` and fix remaining diagnostics in code' >&2
+	echo "fix: run 'uvx ruff@0.17.2 check --fix .' and fix remaining diagnostics in code" >&2
 fi
 exit "${rc}"

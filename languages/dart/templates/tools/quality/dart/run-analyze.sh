@@ -28,6 +28,6 @@ for root in "${roots[@]+"${roots[@]}"}"; do
 done
 
 if ((status != 0)); then
-	echo 'fix: run `dart fix --apply` and resolve remaining analyzer diagnostics in code' >&2
+	echo "fix: run 'dart fix --apply' and resolve remaining analyzer diagnostics in code" >&2
 fi
 exit "${status}"
